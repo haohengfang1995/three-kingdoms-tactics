@@ -11,6 +11,8 @@ export interface CardDef {
   id: string;
   name: string;
   faction: Faction;
+  /** 女性武將（離心等技能會判斷） */
+  female?: boolean;
   /** Lv1 的上、右、下、左；其他等級見 levels.ts */
   stats: Stats;
 }
@@ -33,6 +35,8 @@ export interface CardInstance {
   marks: Record<string, number>;
   /** 身上的狀態（幕僚、業炎等） */
   statuses: Status[];
+  /** 召喚出來的分身：翻面前會消失 */
+  token?: boolean;
 }
 
 /**
@@ -46,8 +50,9 @@ export interface CardInstance {
  *   chain   連鎖：被翻面後嘗試進攻一次
  *   silence 技能失效（翻面後仍保留）
  *   noattack 不能攻擊
+ *   fangshu 方術：抵消接下來 n 次扣點（原創補案）
  */
-export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack';
+export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack' | 'fangshu';
 
 export interface Status {
   kind: StatusKind;
@@ -65,6 +70,10 @@ export interface PlayerEffects {
   silenceNextBy: number;
   /** 這名玩家下一張牌若放在施放者旁邊，到回合結束不能攻擊；值為施放者 uid（魯肅【締約】） */
   noAttackNearBy: number;
+  /** 這名玩家下一張打出的牌四邊各加這個值（蔡文姬離殤給的悲憤，原創補案） */
+  nextCardBonus: number;
+  /** 這名玩家上一張打出的牌（甄姬【洛水】）；0 表示還沒出過牌 */
+  lastPlayedUid: number;
 }
 
 export interface GameState {
@@ -75,6 +84,8 @@ export interface GameState {
   turnNo: number;
   /** 雙方的玩家層級效果 */
   effects: [PlayerEffects, PlayerEffects];
+  /** 亂數狀態（帶種子，讓對局可重播） */
+  rng: number;
   finished: boolean;
 }
 
@@ -82,7 +93,9 @@ export type GameEvent =
   | { type: 'place'; player: Player; cell: number; uid: number }
   | { type: 'flip'; cell: number; by: number; combo: boolean }
   | { type: 'skill'; uid: number; text: string }
-  | { type: 'blocked'; cell: number; by: number; reason: string };
+  | { type: 'blocked'; cell: number; by: number; reason: string }
+  | { type: 'leave'; cell: number; uid: number; name: string }
+  | { type: 'summon'; cell: number; uid: number; name: string };
 
 export interface Move {
   handIndex: number;

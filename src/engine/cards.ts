@@ -35,11 +35,11 @@ const STARTER_CARDS: CardDef[] = [
   { id: 'luxun', name: '陸遜', faction: 'wu', stats: [6, 6, 6, 6] },
   { id: 'huanggai', name: '黃蓋', faction: 'wu', stats: [5, 5, 6, 6] },
   { id: 'taishici', name: '太史慈', faction: 'wu', stats: [7, 7, 2, 5] },
-  { id: 'sunshangxiang', name: '孫尚香', faction: 'wu', stats: [4, 3, 4, 3] },
+  { id: 'sunshangxiang', name: '孫尚香', faction: 'wu', female: true, stats: [4, 3, 4, 3] },
   { id: 'lusu', name: '魯肅', faction: 'wu', stats: [2, 2, 2, 2] },
   // ── 群 ──
   { id: 'lvbu', name: '呂布', faction: 'qun', stats: [8, 7, 8, 2] },
-  { id: 'diaochan', name: '貂蟬', faction: 'qun', stats: [1, 1, 1, 1] },
+  { id: 'diaochan', name: '貂蟬', faction: 'qun', female: true, stats: [1, 1, 1, 1] },
   { id: 'huatuo', name: '華佗', faction: 'qun', stats: [3, 3, 3, 3] },
   { id: 'dongzhuo', name: '董卓', faction: 'qun', stats: [3, 7, 3, 7] },
   { id: 'yuanshao', name: '袁紹', faction: 'qun', stats: [6, 5, 6, 5] },
@@ -49,8 +49,8 @@ const STARTER_CARDS: CardDef[] = [
   { id: 'menghuo', name: '孟獲', faction: 'qun', stats: [7, 7, 2, 3] },
 ];
 
-function card(id: string, name: string, faction: Faction, stats: Stats): CardDef {
-  return { id, name, faction, stats };
+function card(id: string, name: string, faction: Faction, stats: Stats, female = false): CardDef {
+  return female ? { id, name, faction, female, stats } : { id, name, faction, stats };
 }
 
 // 擴充武將採 APK 非演義配置的最低可查等級，使用四邊 _l 基礎值。
@@ -65,7 +65,7 @@ const ADDITIONAL_CARDS: CardDef[] = [
   card('xuhuang', '徐晃', 'wei', [4, 4, 7, 8]),
   card('zhanghe', '張郃', 'wei', [5, 6, 5, 6]),
   card('xunyou', '荀攸', 'wei', [4, 5, 4, 4]),
-  card('zhenji', '甄姬', 'wei', [1, 1, 1, 1]),
+  card('zhenji', '甄姬', 'wei', [1, 1, 1, 1], true),
   card('guanping', '關平', 'shu', [7, 3, 3, 7]),
   card('fazheng', '法正', 'shu', [4, 5, 4, 5]),
   card('masu', '馬謖', 'shu', [6, 5, 6, 5]),
@@ -76,14 +76,14 @@ const ADDITIONAL_CARDS: CardDef[] = [
   card('liushan', '劉禪', 'shu', [2, 2, 2, 3]),
   card('madai', '馬岱', 'shu', [3, 7, 7, 3]),
   card('liaohua', '廖化', 'shu', [3, 4, 6, 7]),
-  card('zhurong', '祝融', 'shu', [7, 3, 7, 2]),
-  card('huangyueying', '黃月英', 'shu', [1, 2, 1, 2]),
+  card('zhurong', '祝融', 'shu', [7, 3, 7, 2], true),
+  card('huangyueying', '黃月英', 'shu', [1, 2, 1, 2], true),
   card('sunce', '孫策', 'wu', [2, 7, 7, 4]),
   card('chengpu', '程普', 'wu', [5, 7, 5, 7]),
   card('zhoutai', '周泰', 'wu', [8, 8, 8, 8]),
   card('panzhang', '潘璋', 'wu', [5, 4, 5, 5]),
-  card('daqiao', '大喬', 'wu', [1, 1, 1, 1]),
-  card('xiaoqiao', '小喬', 'wu', [1, 1, 1, 1]),
+  card('daqiao', '大喬', 'wu', [1, 1, 1, 1], true),
+  card('xiaoqiao', '小喬', 'wu', [1, 1, 1, 1], true),
   card('sunjian', '孫堅', 'wu', [7, 7, 7, 7]),
   card('lingtong', '凌統', 'wu', [3, 3, 7, 7]),
   card('dingfeng', '丁奉', 'wu', [6, 7, 6, 7]),
@@ -96,7 +96,7 @@ const ADDITIONAL_CARDS: CardDef[] = [
   card('zuoci', '左慈', 'qun', [3, 3, 3, 3]),
   card('zhangren', '張任', 'qun', [7, 7, 5, 5]),
   card('yuji', '於吉', 'qun', [3, 3, 3, 3]),
-  card('caiwenji', '蔡文姬', 'qun', [1, 1, 1, 1]),
+  card('caiwenji', '蔡文姬', 'qun', [1, 1, 1, 1], true),
 ];
 
 const allCards = [...STARTER_CARDS, ...ADDITIONAL_CARDS];

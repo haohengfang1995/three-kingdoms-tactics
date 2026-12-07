@@ -281,22 +281,169 @@ describe('狀態與技能失效', () => {
   });
 });
 
+describe('亂數、離場與分身', () => {
+  /** 找出讓 check 成立的種子，確認 50% 機率的兩種結果都會出現 */
+  function seedsFor(run: (seed: number) => boolean) {
+    const hit: number[] = [], miss: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) (run(seed) ? hit : miss).push(seed);
+    return { hit, miss };
+  }
+
+  it('同一個種子得到同樣結果', () => {
+    const go = (seed: number) => {
+      let s = createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, seed);
+      s = play(s, 0, 4);
+      return s.board.map((c) => (c ? `${c.defId}${c.token ? '*' : ''}` : '-')).join();
+    };
+    expect(go(7)).toBe(go(7));
+  });
+
+  it('奇兵：令相鄰友軍進攻', () => {
+    let s = createGame(['machao', 'jiaxu', ...W.slice(1)], ['diaochan', ...W], 0);
+    s = play(s, 0, 5);
+    s = play(s, 0, 2); // 貂蟬下 1 < 馬超上 3
+    s = play(s, 0, 4); // 賈詡 → 馬超上 3 > 貂蟬下 1
+    expect(owner(s, 2)).toBe(0);
+  });
+
+  it('攬權1：移除有幕僚的敵人，自己取得幕僚', () => {
+    let s = createGame(['caopi', ...W], ['zhangzhao', ...W], 1);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    expect(s.board[0]).toBeNull();
+    expect(hasStatus(s.board[8]!, 'muliao')).toBe(true);
+  });
+
+  it('洛水：收回己方上一張打出的牌', () => {
+    let s = createGame(['zhaoyun', 'zhenji', ...W.slice(1)], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4);
+    expect(s.board[0]).toBeNull();
+    expect(s.hands[0].length).toBe(4);
+  });
+
+  it('雷擊：同一直線上可攻擊，只隨機翻一張', () => {
+    let s = createGame(['zhangjiao', ...W], ['diaochan', 'diaochan', ...W.slice(2)], 1);
+    s = play(s, 0, 2);
+    s = play(s, 0, 8);
+    s = play(s, 0, 6);
+    s = play(s, 0, 0); // 右 3 > 1、下 7 > 1，只翻一張
+    expect([owner(s, 2), owner(s, 6)].filter((o) => o === 0).length).toBe(1);
+  });
+
+  it('離心：唯一的非女性鄰敵被迫攻擊友軍', () => {
+    let s = createGame(['zhaoyun', 'diaochan', ...W.slice(1)], ['guanyu', 'xiaoqiao', ...W.slice(1)], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 6);
+    s = play(s, 0, 2); // 小喬
+    s = play(s, 0, 0); // 貂蟬 → 關羽右 3 > 小喬左 1
+    expect(owner(s, 2)).toBe(0);
+    expect(owner(s, 1)).toBe(1);
+  });
+
+  it('雙雄：非本回合入場的顏良將被翻面時換成文醜', () => {
+    let s = createGame(['yanliang', ...W], ['guanyu', ...W], 0);
+    s = play(s, 0, 4);
+    s = play(s, 0, 7); // 關羽上 8 > 顏良下 7
+    expect(s.board[4]!.defId).toBe('wenchou');
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('分身：一半機會召喚分身，分身被翻面前消失', () => {
+    const { hit, miss } = seedsFor((seed) => {
+      let s = createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, seed);
+      s = play(s, 0, 4);
+      return s.board.some((c) => c?.token);
+    });
+    expect(hit.length).toBeGreaterThan(0);
+    expect(miss.length).toBeGreaterThan(0);
+    let s = createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, hit[0]);
+    s = play(s, 0, 4);
+    const at = s.board.findIndex((c) => c?.token);
+    expect(s.board[at]!.defId).toBe('zuoci');
+  });
+
+  it('青囊：把原屬己方的相鄰敵人清除技能後翻回', () => {
+    let s = createGame(['diaochan', 'huatuo', ...W.slice(1)], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 趙雲翻貂蟬
+    expect(owner(s, 0)).toBe(1);
+    s = play(s, 0, 3); // 華佗
+    expect(owner(s, 0)).toBe(0);
+    expect(hasStatus(s.board[0]!, 'silence')).toBe(true);
+  });
+
+  it('傳世：將被翻面時離場，相鄰友軍取得方術', () => {
+    let s = createGame(['zhaoyun', 'huatuo', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(1)], 0);
+    s = play(s, 0, 1);
+    s = play(s, 0, 6);
+    s = play(s, 0, 4); // 華佗
+    s = play(s, 0, 7); // 關羽上 8 > 華佗下 3
+    expect(s.board[4]).toBeNull();
+    expect(hasStatus(s.board[1]!, 'fangshu')).toBe(true);
+  });
+
+  it('妖惑：進場的鄰敵有一半機會變成己方複製品', () => {
+    const { hit, miss } = seedsFor((seed) => {
+      let s = createGame(['yuji', ...W], ['zhaoyun', ...W], 0, seed);
+      s = play(s, 0, 4);
+      s = play(s, 0, 1);
+      return s.board[1]!.defId === 'yuji' && owner(s, 1) === 0;
+    });
+    expect(hit.length).toBeGreaterThan(0);
+    expect(miss.length).toBeGreaterThan(0);
+  });
+
+  it('離殤：己方回合開始時離場，下一張牌各邊 +2', () => {
+    let s = createGame(['caiwenji', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4);
+    expect(s.board[0]).toBeNull();
+    expect(boardStat(s, 4, 0)).toBe(8);
+  });
+
+  it('看破：對手回合開始時封住一張手牌的技能', () => {
+    let s = createGame(['xushu', ...W], ['guojia', 'guojia', 'guojia', 'guojia', 'guojia'], 0);
+    s = play(s, 0, 0);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 8 });
+    expect(events.some((e) => e.type === 'skill' && e.text.includes('看破'))).toBe(true);
+    expect([...state.hands[1], state.board[8]!].every((c) => c.statuses.length === 0)).toBe(true);
+  });
+
+  it('雙方都沒有手牌時結束，一方沒有手牌時另一方繼續出牌', () => {
+    let s = createGame(['caiwenji', 'zhaoyun'], ['zhaoyun'], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8); // 對手出完
+    expect(s.turn).toBe(0);
+    s = play(s, 0, 4); // 蔡文姬離場後出最後一張
+    expect(s.board[0]).toBeNull();
+    expect(s.finished).toBe(true);
+  });
+});
+
 describe('整局', () => {
   const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
   const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
 
-  it('AI 對 AI 能下完並且總分為 10', () => {
-    let s = createGame(P0, P1, 0);
-    while (!s.finished) s = applyMove(s, chooseMove(s, 'normal')).state;
-    expect(score(s, 0) + score(s, 1)).toBe(10);
+  /** 下到結束；步數上限避免無窮迴圈 */
+  function finish(s: GameState, level: 'easy' | 'normal') {
+    for (let i = 0; i < 30 && !s.finished; i++) s = applyMove(s, chooseMove(s, level)).state;
+    expect(s.finished).toBe(true);
+    const cards = s.board.filter(Boolean).length + s.hands[0].length + s.hands[1].length;
+    expect(score(s, 0) + score(s, 1)).toBe(cards);
+    return s;
+  }
+
+  it('AI 對 AI 能下完', () => {
+    finish(createGame(P0, P1, 0), 'normal');
   });
 
   it('所有卡隨機對局不會出錯', () => {
-    for (let g = 0; g < 60; g++) {
+    for (let g = 0; g < 80; g++) {
       const pick = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.id);
-      let s = createGame(pick(), pick(), (g % 2) as Player);
-      while (!s.finished) s = applyMove(s, chooseMove(s, 'easy')).state;
-      expect(score(s, 0) + score(s, 1)).toBe(10);
+      finish(createGame(pick(), pick(), (g % 2) as Player, g + 1), 'easy');
     }
   });
 

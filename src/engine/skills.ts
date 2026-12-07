@@ -1,3 +1,4 @@
+import { CARD_MAP } from './cards';
 import { adjacentCells, CORNERS, neighbor, other, SIDES, sideToward } from './board';
 import type { CardInstance, GameState, Player, Side, Status, StatusKind } from './types';
 
@@ -41,8 +42,20 @@ export interface SkillContext {
   /** 給予狀態；同種狀態取較大的層數。回傳是否成功（業炎可能被天香擋下） */
   addStatus(card: CardInstance, status: Status): boolean;
   hasStatus(card: CardInstance, kind: StatusKind): boolean;
-  /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；回傳被翻轉的格子 */
-  attack(cell: number, opts?: { only?: number }): number[];
+  /** 帶種子的亂數：0～n-1 */
+  random(n: number): number;
+  /** 隨機挑一個；空陣列回傳 undefined */
+  pick<T>(items: readonly T[]): T | undefined;
+  /** 讓某格的牌離場（不回手牌、不計分） */
+  leave(cell: number): void;
+  /** 在空格召喚一張牌；token 為 true 時是分身 */
+  summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null;
+  /** 把牌變成另一名武將（重設增減與狀態） */
+  transform(card: CardInstance, defId: string, level: number): void;
+  /** 把場上的牌收回某玩家手中（重設增減與狀態） */
+  returnToHand(cell: number, player: Player): void;
+  /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo。回傳被翻轉的格子 */
+  attack(cell: number, opts?: { only?: number; forcedTo?: Player }): number[];
   /** 記錄技能發動訊息 */
   say(card: CardInstance, skillId: string, text: string): void;
 }
@@ -54,6 +67,8 @@ export interface SkillHandler {
   onEnter?(ctx: SkillContext, cell: number): void | 'skipAttack';
   /** 其他牌放上棋盤後、該牌登場技能之前。回傳 true 表示攔截：該牌不發動登場技能也不比點 */
   onOtherEnter?(ctx: SkillContext, cell: number, entered: number): boolean | void;
+  /** 對手的回合開始，對手出牌之前 */
+  onOpponentTurnStart?(ctx: SkillContext, cell: number): void;
   /** 持有者的回合開始，出牌之前 */
   onTurnStart?(ctx: SkillContext, cell: number): void;
   /** 持有者的回合結束 */
@@ -66,6 +81,14 @@ export interface SkillHandler {
   lowerWins?: boolean;
   /** 被攻擊時不論點數都會翻面 */
   alwaysFlipped?: boolean;
+  /** 攻擊範圍：arrow 穿過空格打第一張牌（箭矢），line 打同一直線上任何牌（雷擊） */
+  reach?: 'arrow' | 'line';
+  /** 從贏得了的目標中只隨機翻一張（雷擊） */
+  pickOne?: boolean;
+  /** 鎖定技：技能失效時仍會發動 */
+  locked?: boolean;
+  /** 將被比點翻面時。回傳原因字串表示擋下（可在這裡讓自己離場或換將） */
+  beforeFlipped?(ctx: SkillContext, cell: number, by: number): string | null;
   /** 被攻擊時、比點之前。回傳 true 表示改由防守方反翻攻擊者，這次比點取消 */
   interceptAttack?(ctx: SkillContext, cell: number, a: Attack): boolean;
   /** 這張牌主動比點之後（戰後）。flipped 為這次翻轉的格子，sides 為成功翻轉時用到的邊 */
@@ -143,9 +166,171 @@ function yeyan(id: string, n: number): SkillHandler {
   };
 }
 
+/** 雙雄：若並非本回合入場，原本要翻面時改換成同級的另一人 */
+function twin(id: string, to: string, toName: string): SkillHandler {
+  return {
+    name: '雙雄',
+    beforeFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo) return null;
+      ctx.say(me, id, `換成${toName}`);
+      ctx.transform(me, to, me.level);
+      return '雙雄';
+    },
+  };
+}
+
 // ───────── 技能 ─────────
 
 export const SKILLS: Record<string, SkillHandler> = {
+
+  // ── 第 3 批：亂數、離場、分身 ──
+
+  // 看破：敵回合起始時隨機封住一張敵方手牌的技能，僅影響該回合出牌
+  '1034': {
+    name: '看破',
+    onOpponentTurnStart(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foe = other(me.owner);
+      const target = ctx.pick(ctx.s.hands[foe]);
+      if (!target) return;
+      ctx.addStatus(target, { kind: 'silence', n: 1, until: { player: foe, phase: 'end' } });
+      ctx.say(me, '1034', '封住對手一張手牌的技能到本回合結束');
+    },
+  },
+
+  // 雙雄：顏良換成文醜、文醜換成顏良
+  '1082': twin('1082', 'wenchou', '文醜'),
+  '1084': twin('1084', 'yanliang', '顏良'),
+
+  // 奇兵：登場時令隨機一名相鄰友軍立即進攻
+  '1090': {
+    name: '奇兵',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const ally = ctx.pick(ownersAround(ctx, cell, me.owner));
+      if (ally === undefined) return;
+      ctx.say(me, '1090', '令相鄰友軍進攻');
+      ctx.attack(ally);
+    },
+  },
+
+  // 攬權1：入場隨機移除 1 個有幕僚或幕簾的敵人，成功才給自己幕僚
+  '1154': {
+    name: '攬權1',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const targets = ctx.s.board.flatMap((c, i) =>
+        c && c.owner !== me.owner && (ctx.hasStatus(c, 'muliao') || ctx.hasStatus(c, 'mulian')) ? [i] : []);
+      const t = ctx.pick(targets);
+      if (t === undefined) return;
+      ctx.say(me, '1154', '移除一名有幕僚的敵人，自己取得幕僚');
+      ctx.leave(t);
+      ctx.addStatus(me, { kind: 'muliao', n: 1 });
+    },
+  },
+
+  // 洛水：登場時把己方上一張打出的牌收回手中
+  '1205': {
+    name: '洛水',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const uid = ctx.s.effects[me.owner].lastPlayedUid;
+      const at = ctx.s.board.findIndex((c, i) => c?.uid === uid && i !== cell);
+      if (at < 0) return;
+      ctx.say(me, '1205', '收回己方上一張打出的牌');
+      ctx.returnToHand(at, me.owner);
+    },
+  },
+
+  // 妖惑：放到身邊的敵人有一半機會變成己方單位的複製品
+  '1298': {
+    name: '妖惑',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      if (t.owner === me.owner || sideToward(cell, entered) === null || ctx.random(2)) return;
+      const src = cardAt(ctx, ctx.pick(ctx.s.board.flatMap((c, i) => (c && c.owner === me.owner ? [i] : [])))!)!;
+      ctx.say(me, '1298', '進場的敵人變成己方單位的複製品');
+      ctx.transform(t, src.defId, src.level);
+      t.owner = me.owner;
+      return true;
+    },
+  },
+
+  // 分身：入場有一半機會在隨機位置召喚一個翻面前會消失的分身
+  '1383': {
+    name: '分身',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.token || ctx.random(2)) return;
+      const at = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (at === undefined) return;
+      ctx.say(me, '1383', '召喚分身');
+      ctx.summon(at, me.defId, me.owner, me.level, true);
+    },
+  },
+
+  // 雷擊：進攻時按相對方位隨機挑一名點數更低的對手攻擊
+  '1431': { name: '雷擊', reach: 'line', pickOne: true },
+
+  // 鬼道：自身將被翻面時，有一半機會抵消
+  '1433': {
+    name: '鬼道',
+    beforeFlipped(ctx) {
+      return ctx.random(2) ? null : '鬼道';
+    },
+  },
+
+  // 離心：登場時若恰有一個非女性鄰敵，迫使它攻擊它的友軍
+  '1480': {
+    name: '離心',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => !CARD_MAP[cardAt(ctx, n)!.defId].female);
+      if (foes.length !== 1) return;
+      ctx.say(me, '1480', '迫使鄰敵攻擊它的友軍');
+      ctx.attack(foes[0], { forcedTo: me.owner });
+    },
+  },
+
+  // 傳世：將要翻面時改為離場，並隨機給一名相鄰友軍方術 1。鎖定
+  '1952': {
+    name: '傳世',
+    locked: true,
+    beforeFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const ally = ctx.pick(ownersAround(ctx, cell, me.owner));
+      ctx.say(me, '1952', ally === undefined ? '改為離場' : '改為離場，相鄰友軍取得方術 1');
+      if (ally !== undefined) ctx.addStatus(cardAt(ctx, ally)!, { kind: 'fangshu', n: 1 });
+      ctx.leave(cell);
+      return '傳世';
+    },
+  },
+
+  // 青囊：登場時隨機找一個原先屬己方陣營的相鄰敵人，先清除技能，再翻回己方
+  '1956': {
+    name: '青囊',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const t = ctx.pick(ownersAround(ctx, cell, other(me.owner)).filter((n) => cardAt(ctx, n)!.origin === me.owner));
+      if (t === undefined) return;
+      ctx.say(me, '1956', '清除被奪走的友軍技能並翻回己方');
+      ctx.addStatus(cardAt(ctx, t)!, { kind: 'silence', n: 1 });
+      ctx.flip(t, me.owner, cell);
+    },
+  },
+
+  // 離殤：己方開回合時自己離場，讓己方玩家獲得悲憤
+  '1969': {
+    name: '離殤',
+    onTurnStart(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.say(me, '1969', '離場，己方獲得悲憤（下一張牌各邊 +2）');
+      ctx.s.effects[me.owner].nextCardBonus += 2;
+      ctx.leave(cell);
+    },
+  },
 
   // 定數：登場會清掉相鄰敵軍的技能
   '1021': {
@@ -362,8 +547,8 @@ export const SKILLS: Record<string, SkillHandler> = {
     },
   },
 
-  // 箭矢：能穿過空格攻擊較遠的敵人（由引擎的攻擊範圍處理）
-  '1151': { name: '箭矢' },
+  // 箭矢：能穿過空格攻擊較遠的敵人
+  '1151': { name: '箭矢', reach: 'arrow' },
 
   // 合幕（原創補案）：首次受攻擊時，若自己與另一張己方牌相鄰，本次比點的防守邊 +1
   '1192': firstDefense('1192', '合幕', (ctx, a) => ownersAround(ctx, a.target, cardAt(ctx, a.target)!.owner).length > 0),

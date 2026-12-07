@@ -27,8 +27,9 @@ const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
   chain: ['鎖', '連鎖：被翻面後進攻一次'],
   silence: ['封', '技能失效'],
   noattack: ['止', '本回合不能攻擊'],
+  fangshu: ['術', '方術：抵消扣點'],
 };
-const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${st.kind === 'yeyan' || st.kind === 'hongyan' ? `（${st.n}）` : ''}`;
+const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${['yeyan', 'hongyan', 'fangshu'].includes(st.kind) ? `（${st.n}）` : ''}`;
 
 function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
   const def = CARD_MAP[card.defId];
@@ -41,7 +42,7 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
   return `<div class="card owner-${card.owner} fac-${def.faction} ${extraClass}" data-uid="${card.uid}">
     ${v}
     <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
-    <div class="name">${def.name}</div>
+    <div class="name">${def.name}${card.token ? '（分身）' : ''}</div>
     <div class="seal">${FACTION_NAME[def.faction]}</div>
     ${card.statuses.length ? `<div class="statuses">${card.statuses.map((st) => `<span title="${esc(statusText(st))}">${STATUS_LABEL[st.kind][0]}</span>`).join('')}</div>` : ''}
   </div>`;
@@ -449,12 +450,20 @@ function resultOverlay(s0: number, s1: number): string {
 }
 
 function eventText(e: GameEvent, before: GameState, after: GameState): string | null {
-  const nameAt = (cell: number) => CARD_MAP[after.board[cell]!.defId].name;
+  const nameAt = (cell: number) => {
+    const c = after.board[cell] ?? before.board[cell];
+    return c ? CARD_MAP[c.defId].name : '？';
+  };
   switch (e.type) {
-    case 'place': return `${e.player === HUMAN ? '你' : '電腦'}打出 ${nameAt(e.cell)}`;
+    case 'place': {
+      const c = before.hands[e.player].find((h) => h.uid === e.uid);
+      return `${e.player === HUMAN ? '你' : '電腦'}打出 ${c ? CARD_MAP[c.defId].name : nameAt(e.cell)}`;
+    }
     case 'flip': return `${nameAt(e.by)}${e.combo ? '（連鎖）' : ''}翻轉了 ${nameAt(e.cell)}`;
-    case 'blocked': return `${CARD_MAP[before.board[e.cell]?.defId ?? after.board[e.cell]!.defId].name} 受【${e.reason}】保護`;
+    case 'blocked': return `${nameAt(e.cell)} 受【${e.reason}】保護`;
     case 'skill': return e.text;
+    case 'leave': return `${e.name} 離場`;
+    case 'summon': return `召喚了 ${e.name}`;
   }
 }
 
