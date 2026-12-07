@@ -1,6 +1,6 @@
 import type { SkillType } from './types';
 
-interface SkillSupplement {
+export interface SkillSupplement {
   name: string;
   type: SkillType;
   desc: string;
@@ -21,8 +21,6 @@ export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>
   '1147': { name: '拒隙', type: '防守', desc: '首次被攻擊時，若自己身邊仍有空格，這一次比點的防守邊 +1。' },
   '1158': { name: '輯眾', type: '登場', desc: '若自己與至少兩張同陣營的己方牌相鄰，給自己最高的邊值 +1。' },
   '1187': { name: '借隙', type: '登場', desc: '若落在四邊中間格，對著中央的那一邊 +1；中央是敵方牌時，連同它朝向自己的邊值 −1。' },
-  '1192': { name: '合幕', type: '防守', desc: '首次受攻擊時，若自己與另一張己方牌相鄰，本次比點的防守邊 +1。' },
-  '1195': { name: '整軍令', type: '戰後', desc: '登場時若翻轉至少一張敵牌，己方總點數最低的一張手牌四邊各 +2。加成於己方接下來第 3 個回合開始時消失。' },
   '1204': { name: '退居', type: '登場', desc: '若落在角落，給自己對著棋盤內的兩邊各 +1。' },
   '1228': { name: '焰引', type: '登場', desc: '若只有一張相鄰敵牌，令該牌朝向自己的邊值 −1。' },
   '1229': { name: '煙隙', type: '攻擊', desc: '登場當步，若攻擊的目標和自己以外的己方牌相鄰，本次攻擊邊 +1。' },
@@ -40,10 +38,9 @@ export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>
   '1333': { name: '夾勢', type: '攻擊', desc: '登場當步攻擊時，若目標左右或上下夾有兩張己方牌，這次攻擊邊 +1。' },
   '1335': { name: '守隘', type: '回合結束', desc: '登場回合結束時，若自己仍有相鄰空格，給朝向其中一個空格的最低邊值 +1。' },
   '1377': { name: '肅伍', type: '登場', desc: '若同一橫排另有己方牌，給其中總點數最低的一張最弱邊 +1。' },
-  '1403': { name: '撼陣', type: '戰後', desc: '登場時若至少翻面一名敵人，給自己與一張相鄰、仍由己方控制且未被本步翻轉的牌各自最弱邊 +1。' },
   '1422': { name: '覆算', type: '登場', desc: '若己方手牌少於敵方，令己方最左手牌的最低邊值 +1。' },
   '1425': { name: '迴護', type: '防守', desc: '首次遇到敵方攻擊，若自己背面有己方牌，該次比點的防守邊 +1。' },
-  '1435': { name: '列陣', type: '登場', desc: '給同一橫排總點數最低的一張其他己方牌，面向該排空格的一邊 +1。' },
+  '1435': { name: '橫陣', type: '登場', desc: '給同一橫排總點數最低的一張其他己方牌，面向該排空格的一邊 +1。' },
   '1476': { name: '開關', type: '登場', desc: '若身邊沒有友軍，給自己最弱的邊 +1。' },
   '1477': { name: '壓道', type: '攻擊', desc: '登場當步攻擊時，若目標正後方是空格，本次攻擊邊 +1。' },
   '1478': { name: '岸垣', type: '防守', desc: '首次受攻擊時，若自己位在棋盤邊緣且身邊有友軍，本次防守邊 +1。' },
@@ -56,4 +53,34 @@ export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>
   '1882': { name: '應信', type: '登場', desc: '給相鄰的蜀方友軍中總點數最低的一張最弱邊 +2。' },
   '1885': { name: '接旗', type: '回合結束', desc: '登場回合結束時，若至少有一名相鄰己方蜀將，給自己面向其中最弱武將的一邊 +1。' },
   '1980': { name: '回文', type: '防守', desc: '首次被攻擊時，若自己只有一名相鄰敵人，本次防守邊 +1。' },
+};
+
+/**
+ * 依武將分開的補案：參考表在多名武將身上用了同一個未知 ID，這裡讓每名武將各有自己的技能。
+ * 對戰的技能 ID 為「參考 ID-武將 id」（例如 1192-caocao），在 skills-advanced.ts 以同一個 ID 註冊。
+ */
+export const CARD_SKILL_SUPPLEMENTS: Readonly<Record<string, Readonly<Record<string, SkillSupplement>>>> = {
+  '1192': {
+    caocao: { name: '魏屏', type: '防守', desc: '首次受攻擊時，每有一名相鄰的己方魏將，本次防守邊 +1（最多 +2）。' },
+    xunyu: { name: '留香', type: '被翻轉', desc: '自己被翻面時，原本相鄰的己方牌各自最弱的一邊 +1。' },
+    jiaxu: { name: '保身', type: '防守', desc: '首次受攻擊時，若攻擊邊比防守邊高 2 點以上，本次防守邊 +2。' },
+    liubei: { name: '民望', type: '登場', desc: '登場時若己方手牌比對手少，抽 1 張。' },
+    zhugeliang: { name: '八陣', type: '防守', desc: '首次受攻擊時，本次防守邊改用自己四邊中最高的點數。' },
+    sunquan: { name: '據江', type: '防守', desc: '首次受攻擊時，若自己在角落，本次防守邊 +2。' },
+    zhangzhao: { name: '直諫', type: '登場', desc: '相鄰敵軍中總點數最高的一張，朝向自己的邊 −1。' },
+    yuanshao: { name: '四世', type: '防守', desc: '首次受攻擊時，每有一名相鄰且帶幕僚或幕簾的己方牌，本次防守邊 +1（最多 +2）。' },
+  },
+  '1195': {
+    caocao: { name: '橫槊', type: '戰後', desc: '登場時若翻轉至少一張敵牌，相鄰的己方魏將各自最弱的一邊 +1。' },
+    xunyu: { name: '王佐', type: '登場', desc: '己方總點數最低的一張手牌四邊各 +1。' },
+    jiaxu: { name: '毒計', type: '戰後', desc: '登場時若翻轉至少一張敵牌，對手隨機一張手牌四邊各 −1。' },
+    liubei: { name: '託孤', type: '被翻轉', desc: '自己被翻面時，原持有方抽 1 張，抽到的牌四邊各 +1。' },
+    zhugeliang: { name: '空城', type: '防守', desc: '第一次將被比點翻面時，若翻它的牌是唯一和自己相鄰的牌，改為不翻面。' },
+    sunquan: { name: '坐鎮', type: '回合結束', desc: '己方回合結束時，若場上有浸水的敵軍，自己最弱的一邊 +1（最多累計 +2）。' },
+    zhangzhao: { name: '輔弼', type: '登場', desc: '帶幕僚或幕簾的己方牌各自最弱的一邊 +1。' },
+  },
+  '1403': {
+    zhangfei: { name: '怒喝', type: '戰後', desc: '登場時若翻轉至少一張敵牌，相鄰且沒被翻的敵軍朝向自己的邊 −1。' },
+    pangde: { name: '抬櫬', type: '被翻轉', desc: '自己被比點翻面時，翻它的那張牌朝向自己的邊 −2。' },
+  },
 };

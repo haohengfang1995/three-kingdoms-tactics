@@ -495,9 +495,6 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
   // 箭矢：能穿過空格攻擊較遠的敵人
   '1151': { name: '箭矢', reach: 'arrow' },
 
-  // 合幕（原創補案）：首次受攻擊時，若自己與另一張己方牌相鄰，本次比點的防守邊 +1
-  '1192': firstDefense('1192', '合幕', (ctx, a) => ownersAround(ctx, a.target, cardAt(ctx, a.target)!.owner).length > 0),
-
   // 若愚：內建文字是玩笑提示，沒有效果
   '1208': { name: '若愚' },
 

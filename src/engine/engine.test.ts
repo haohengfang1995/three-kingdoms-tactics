@@ -3,6 +3,7 @@ import { applyMove, boardStat, createGame, DECK_SIZE, legalCells, legalMoves, ha
 import { chooseMove } from './ai';
 import { CARDS, CARD_MAP } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
+import { CARD_SKILL_SUPPLEMENTS } from './level-skill-supplements';
 import { SKILLS, isImplemented } from './skills';
 import type { GameState, Player } from './types';
 
@@ -656,14 +657,6 @@ describe('Lv2～Lv5 技能（6a）', () => {
     expect(hasStatus(s.board[1]!, 'jinshui')).toBe(true);
   });
 
-  it('整軍令：登場翻牌後，己方最弱手牌暫時各邊 +2', () => {
-    let s = lv(createGame(['caocao', ...W], ['diaochan', ...W], 1), 0, 0, 5);
-    s = play(s, 0, 1);
-    s = play(s, 0, 0); // 曹操右 4 > 貂蟬左 1
-    expect(s.hands[0].some((c) => hasStatus(c, 'buff'))).toBe(true);
-    expect(s.hands[0].map((c) => handStat(c, 0)).sort()).toEqual([6, 6, 6, 8]);
-  });
-
   it('補案：退居、借隙', () => {
     let s = lv(createGame(['liushan', 'xunyou', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 0, 2);
     lv(s, 0, 1, 2);
@@ -1041,5 +1034,175 @@ describe('整局', () => {
     const t = performance.now();
     chooseMove(s, 'hard');
     expect(performance.now() - t).toBeLessThan(3000);
+  });
+});
+
+describe('依武將分開的補案', () => {
+  function lv(s: GameState, p: Player, i: number, level: number) {
+    s.hands[p][i].level = level;
+    return s;
+  }
+  /** 出牌並回傳技能訊息 */
+  function step(s: GameState, h: number, c: number): [GameState, string[]] {
+    const r = applyMove(s, { handIndex: h, cell: c });
+    return [r.state, r.events.flatMap((e) => (e.type === 'skill' ? [e.text] : []))];
+  }
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+  it('每名武將各有自己的技能，都已實作；畫面不顯示 ID 與「原創補案」', () => {
+    for (const [ref, byCard] of Object.entries(CARD_SKILL_SUPPLEMENTS))
+      for (const [card, sup] of Object.entries(byCard)) {
+        const found = [1, 2, 3, 4, 5].flatMap((l) => levelOf(card, l)?.skills ?? []).find((k) => k.id === `${ref}-${card}`);
+        expect(found?.name, `${card} ${ref}`).toBe(sup.name);
+        expect(isImplemented(`${ref}-${card}`)).toBe(true);
+      }
+    for (const c of CARDS)
+      for (let l = 1; l <= MAX_LEVEL; l++)
+        for (const k of levelOf(c.id, l)?.skills ?? []) {
+          expect(k.name).not.toMatch(/ID/);
+          expect(k.desc).not.toMatch(/原創補案/);
+          expect(['1192', '1195', '1403']).not.toContain(k.id);
+        }
+    expect(levelOf('zhanghe', 5)!.skills.map((k) => k.name)).toContain('橫陣');
+  });
+
+  it('魏屏：相鄰魏將讓防守邊加點', () => {
+    let s = lv(createGame(['caocao', 'xiahoudun', ...W.slice(1)], ['jianu', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    s = play(s, 0, 8);
+    s = play(s, 0, 3);
+    const [, says] = step(s, 0, 1); // 趙雲下 6 打曹操上 5
+    expect(says.some((t) => t.includes('【魏屏】：本次防守邊 +1'))).toBe(true);
+  });
+
+  it('保身：攻擊邊高 2 點以上時防守邊 +2', () => {
+    let s = lv(createGame(['jiaxu', ...W], ['machao', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 4);
+    const [, says] = step(s, 0, 3); // 馬超右 8 打賈詡左 4
+    expect(says.some((t) => t.includes('【保身】：本次防守邊 +2'))).toBe(true);
+  });
+
+  it('八陣：防守邊改用最高的邊', () => {
+    let s = createGame([{ id: 'zhugeliang', level: 2, tune: [3, 0, 0, 0] }, ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    s = play(s, 0, 3); // 趙雲右 6 打諸葛亮左 4 → 改用上方 7
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('據江：在角落時防守邊 +2', () => {
+    let s = lv(createGame(['sunquan', ...W], ['zhaoyun', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 趙雲左 6 打孫權右 5 → 7
+    expect(owner(s, 0)).toBe(0);
+  });
+
+  it('直諫：相鄰最強的敵軍朝向自己的邊 -1', () => {
+    let s = createGame(['zhangzhao', ...W], ['guanyu', ...W], 1);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 關羽上 8 → 7
+    expect(boardStat(s, 4, 0)).toBe(7);
+  });
+
+  it('四世：相鄰帶幕僚的友軍讓防守邊加點', () => {
+    let s = lv(createGame(['zhaoyun', 'yuanshao', ...W.slice(1)], ['jianu', 'machao', ...W.slice(1)], 0), 0, 1, 2);
+    s = play(s, 0, 3);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4); // 名士：左方趙雲取得幕僚
+    const [, says] = step(s, 0, 1);
+    expect(says.some((t) => t.includes('【四世】：本次防守邊 +1'))).toBe(true);
+  });
+
+  it('留香：被翻面時原本相鄰的友軍最弱邊 +1', () => {
+    let s = lv(createGame(['zhaoyun', 'xunyu', ...W.slice(1)], ['jianu', 'machao', 'guanyu', ...W.slice(2)], 0), 0, 1, 2);
+    s = play(s, 0, 3);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4); // 鼓舞2：趙雲 8/8/8/8
+    s = play(s, 0, 5); // 馬超被幕僚擋下
+    s = play(s, 0, 0);
+    s = play(s, 0, 7); // 關羽上 8 翻荀彧
+    expect(owner(s, 4)).toBe(1);
+    expect(sum(stats(s, 3))).toBe(33);
+  });
+
+  it('民望：手牌比對手少時抽 1 張', () => {
+    let s = lv(createGame(['liubei', ...W], ['zhaoyun', ...W], 0), 0, 0, 2);
+    s.piles[0].push(makeCard('guanyu', 0));
+    s = play(s, 0, 4);
+    expect(s.hands[0]).toHaveLength(5);
+  });
+
+  it('橫槊：登場翻牌後相鄰魏將最弱邊 +1', () => {
+    let s = lv(createGame(['xiahoudun', 'caocao', ...W.slice(1)], ['diaochan', ...W], 0), 0, 1, 5);
+    s = play(s, 0, 3);
+    s = play(s, 0, 1);
+    const before = sum(stats(s, 3));
+    s = play(s, 0, 4); // 曹操上 5 翻貂蟬
+    expect(sum(stats(s, 3))).toBe(before + 1);
+  });
+
+  it('王佐：最弱的手牌四邊 +1', () => {
+    let s = lv(createGame(['xunyu', 'zhaoyun', 'zhaoyun', 'zhaoyun', 'diaochan'], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    const d = s.hands[0].find((c) => c.defId === 'diaochan')!;
+    expect(handStat(d, 0)).toBe(2);
+  });
+
+  it('毒計：登場翻牌後對手一張手牌四邊 -1', () => {
+    let s = createGame(['zhaoyun', ...W], ['diaochan', ...W], 1);
+    lv(s, 0, 0, 1);
+    s.hands[0][0] = makeCard('jiaxu', 0, 5);
+    s = play(s, 0, 1);
+    s = play(s, 0, 4); // 賈詡上 4 翻貂蟬
+    expect(s.hands[1].map((c) => handStat(c, 0)).sort()).toEqual([5, 6, 6, 6]);
+  });
+
+  it('託孤：被翻面時原持有方抽 1 張並加點', () => {
+    let s = lv(createGame(['liubei', ...W], ['machao', ...W], 0), 0, 0, 5);
+    s.piles[0].push(makeCard('diaochan', 0));
+    s = play(s, 0, 4);
+    s = play(s, 0, 3); // 馬超右 8 翻劉備左 6
+    expect(owner(s, 4)).toBe(1);
+    const d = s.hands[0].find((c) => c.defId === 'diaochan')!;
+    expect(handStat(d, 0)).toBe(2);
+  });
+
+  it('空城：身邊只有來犯的敵人時不會被翻面', () => {
+    let s = lv(createGame(['zhugeliang', ...W], ['machao', 'machao', ...W.slice(1)], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    s = play(s, 0, 3);
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('坐鎮：有敵軍浸水時回合結束最弱邊 +1', () => {
+    let s = lv(createGame(['sunquan', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8); // 下回合開始：江表讓趙雲浸水
+    s = play(s, 0, 2);
+    expect(sum(stats(s, 0))).toBe(21);
+  });
+
+  it('輔弼：帶幕僚或幕簾的己方牌最弱邊 +1', () => {
+    let s = lv(createGame(['zhangzhao', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4); // 幕簾先生效，自己也加點
+    expect(sum(stats(s, 4))).toBe(16);
+  });
+
+  it('怒喝：登場翻牌後，相鄰沒被翻的敵軍朝向自己的邊 -1', () => {
+    let s = lv(createGame(['zhaoyun', 'zhangfei', ...W.slice(1)], ['diaochan', 'guanyu', ...W.slice(1)], 1), 0, 1, 2);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 5);
+    s = play(s, 0, 4); // 張飛上 8 翻貂蟬，右 7 沒翻關羽
+    expect(owner(s, 1)).toBe(0);
+    expect(owner(s, 5)).toBe(1);
+    expect(boardStat(s, 5, 3)).toBe(6);
+  });
+
+  it('抬櫬：被翻面時，翻它的牌朝向自己的邊 -2', () => {
+    let s = lv(createGame(['pangde', ...W], ['machao', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 4);
+    s = play(s, 0, 3); // 馬超右 8 翻龐德左 2
+    expect(owner(s, 4)).toBe(1);
+    expect(boardStat(s, 3, 1)).toBe(6);
   });
 });

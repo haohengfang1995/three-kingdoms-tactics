@@ -2,7 +2,7 @@ import { CARD_MAP } from './cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, opposite, other, SIDES, sideToward } from './board';
 import {
   cardAt, firstDefense, lowestTotal, once, oncePerTurn, ownersAround, selfStatus, weakestSide, yeyan,
-  type SkillContext, type SkillHandler,
+  type Attack, type SkillContext, type SkillHandler,
 } from './skill-kit';
 import type { CardInstance, Player, Side, Status, StatusKind } from './types';
 
@@ -130,6 +130,24 @@ const chainTo = (id: string, name: string, targets: (ctx: SkillContext, cell: nu
 
 /** 防守時第一次受攻擊 +1 的補案 */
 const firstGuard = firstDefense;
+
+/** 帶幕僚或幕簾 */
+const hasAdvisor = (ctx: SkillContext, card: CardInstance) => ctx.hasStatus(card, 'muliao') || ctx.hasStatus(card, 'mulian');
+
+/** 首次受攻擊時，防守邊加上 amount 回傳的點數（0 表示不加，但仍算用掉首次） */
+function firstBoost(id: string, name: string, amount: (ctx: SkillContext, a: Attack) => number): SkillHandler {
+  return {
+    name,
+    modifyDefense(ctx, a) {
+      const me = cardAt(ctx, a.target)!;
+      if (!once(me, `${id}:first`)) return;
+      const n = amount(ctx, a);
+      if (!n) return;
+      a.def += n;
+      ctx.say(me, id, `本次防守邊 +${n}`);
+    },
+  };
+}
 
 /** 登場當步翻轉後（補案中「登場時若翻轉至少一張敵牌」） */
 function onEntryFlip(_id: string, name: string, fn: (ctx: SkillContext, cell: number, flipped: number[], sides: Side[]) => void): SkillHandler {
@@ -320,16 +338,6 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
     },
   },
 
-  // 整軍令：登場時若翻轉至少一張敵牌，己方總點數最低的一張手牌四邊各 +2，到己方接下來第 3 個回合開始時消失
-  '1195': onEntryFlip('1195', '整軍令', (ctx, cell) => {
-    const me = cardAt(ctx, cell)!;
-    const hand = ctx.s.hands[me.owner];
-    if (!hand.length) return;
-    const low = hand.reduce((a, b) => (ctx.handTotal(b) < ctx.handTotal(a) ? b : a));
-    ctx.addStatus(low, { kind: 'buff', n: 2, until: { player: me.owner, phase: 'start', count: 3 } });
-    ctx.say(me, '1195', `手牌 ${CARD_MAP[low.defId].name} 各邊 +2（暫時）`);
-  }),
-
   // 退居：若落在角落，給自己對著棋盤內的兩邊各 +1
   '1204': {
     name: '退居',
@@ -448,18 +456,6 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
     },
   },
 
-  // 撼陣：登場時若至少翻面一名敵人，給自己與一張相鄰、仍由己方控制且未被本步翻轉的牌各自最弱邊 +1
-  '1403': onEntryFlip('1403', '撼陣', (ctx, cell, flipped) => {
-    const me = cardAt(ctx, cell)!;
-    ctx.adjust(me, 1, [weakestSide(ctx, cell)]);
-    const allies = ownersAround(ctx, cell, me.owner).filter((n) => !flipped.includes(n));
-    if (allies.length) {
-      const a = lowestTotal(ctx, allies);
-      ctx.adjust(cardAt(ctx, a)!, 1, [weakestSide(ctx, a)]);
-    }
-    ctx.say(me, '1403', allies.length ? '自己與一名友軍最弱的邊各 +1' : '最弱的邊 +1');
-  }),
-
   // 覆算：若己方手牌少於敵方，令己方最左手牌的最低邊值 +1
   '1422': {
     name: '覆算',
@@ -478,9 +474,9 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
     return back !== null && cardAt(ctx, back)?.owner === cardAt(ctx, a.target)!.owner;
   }),
 
-  // 列陣：給同一橫排總點數最低的一張其他己方牌，面向該排空格的一邊 +1
+  // 橫陣：給同一橫排總點數最低的一張其他己方牌，面向該排空格的一邊 +1
   '1435': {
-    name: '列陣',
+    name: '橫陣',
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const row = Math.floor(cell / 3) * 3;
@@ -1814,6 +1810,177 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
     },
     onAnyLeave(ctx, cell, left) {
       lose(ctx, cell, left.owner === cardAt(ctx, cell)!.owner);
+    },
+  },
+
+  // ───────── 依武將分開的補案（技能 ID 為「參考 ID-武將 id」，見 level-skill-supplements.ts） ─────────
+
+  // 魏屏（曹操）：首次受攻擊時，每有一名相鄰的己方魏將，本次防守邊 +1（最多 +2）
+  '1192-caocao': firstBoost('1192-caocao', '魏屏', (ctx, a) => {
+    const me = cardAt(ctx, a.target)!;
+    return Math.min(2, ownersAround(ctx, a.target, me.owner).filter((n) => factionAt(ctx, n) === 'wei').length);
+  }),
+
+  // 留香（荀彧）：自己被翻面時，原本相鄰的己方牌各自最弱的一邊 +1
+  '1192-xunyu': {
+    name: '留香',
+    onFlipped(ctx, cell, prevOwner) {
+      const allies = ownersAround(ctx, cell, prevOwner);
+      if (!allies.length) return;
+      for (const a of allies) ctx.adjust(cardAt(ctx, a)!, 1, [weakestSide(ctx, a)]);
+      ctx.say(cardAt(ctx, cell)!, '1192-xunyu', `${allies.length} 名相鄰友軍最弱的邊 +1`);
+    },
+  },
+
+  // 保身（賈詡）：首次受攻擊時，若攻擊邊比防守邊高 2 點以上，本次防守邊 +2
+  '1192-jiaxu': firstBoost('1192-jiaxu', '保身', (_ctx, a) => (a.atk - a.def >= 2 ? 2 : 0)),
+
+  // 民望（劉備）：登場時若己方手牌比對手少，抽 1 張
+  '1192-liubei': {
+    name: '民望',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ctx.s.hands[me.owner].length >= ctx.s.hands[other(me.owner)].length) return;
+      const got = ctx.draw(me.owner, 1);
+      ctx.say(me, '1192-liubei', got ? '手牌比對手少，抽 1 張' : '手牌比對手少，但牌庫已空');
+    },
+  },
+
+  // 八陣（諸葛亮）：首次受攻擊時，本次防守邊改用自己四邊中最高的點數
+  '1192-zhugeliang': {
+    name: '八陣',
+    modifyDefense(ctx, a) {
+      const me = cardAt(ctx, a.target)!;
+      if (!once(me, '1192-zhugeliang:first')) return;
+      const best = ctx.stat(a.target, highestSide(ctx, a.target));
+      if (best <= a.def) return;
+      a.def = best;
+      ctx.say(me, '1192-zhugeliang', `本次防守邊改為 ${best}`);
+    },
+  },
+
+  // 據江（孫權）：首次受攻擊時，若自己在角落，本次防守邊 +2
+  '1192-sunquan': firstBoost('1192-sunquan', '據江', (_ctx, a) => (CORNERS.has(a.target) ? 2 : 0)),
+
+  // 直諫（張昭）：相鄰敵軍中總點數最高的一張，朝向自己的邊 −1
+  '1192-zhangzhao': {
+    name: '直諫',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foes = ownersAround(ctx, cell, other(me.owner));
+      if (!foes.length) return;
+      const top = foes.reduce((a, b) => (ctx.total(b) > ctx.total(a) ? b : a));
+      ctx.adjust(cardAt(ctx, top)!, -1, [sideToward(top, cell)!]);
+      ctx.say(me, '1192-zhangzhao', `${CARD_MAP[cardAt(ctx, top)!.defId].name} 朝向自己的邊 -1`);
+    },
+  },
+
+  // 四世（袁紹）：首次受攻擊時，每有一名相鄰且帶幕僚或幕簾的己方牌，本次防守邊 +1（最多 +2）
+  '1192-yuanshao': firstBoost('1192-yuanshao', '四世', (ctx, a) => {
+    const me = cardAt(ctx, a.target)!;
+    return Math.min(2, ownersAround(ctx, a.target, me.owner).filter((n) => hasAdvisor(ctx, cardAt(ctx, n)!)).length);
+  }),
+
+  // 橫槊（曹操）：登場時若翻轉至少一張敵牌，相鄰的己方魏將各自最弱的一邊 +1
+  '1195-caocao': onEntryFlip('1195-caocao', '橫槊', (ctx, cell) => {
+    const me = cardAt(ctx, cell)!;
+    const wei = ownersAround(ctx, cell, me.owner).filter((n) => factionAt(ctx, n) === 'wei');
+    if (!wei.length) return;
+    for (const n of wei) ctx.adjust(cardAt(ctx, n)!, 1, [weakestSide(ctx, n)]);
+    ctx.say(me, '1195-caocao', `${wei.length} 名相鄰魏將最弱的邊 +1`);
+  }),
+
+  // 王佐（荀彧）：己方總點數最低的一張手牌四邊各 +1
+  '1195-xunyu': {
+    name: '王佐',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const hand = ctx.s.hands[me.owner];
+      if (!hand.length) return;
+      const low = hand.reduce((a, b) => (ctx.handTotal(b) < ctx.handTotal(a) ? b : a));
+      ctx.adjust(low, 1);
+      ctx.say(me, '1195-xunyu', `手牌 ${CARD_MAP[low.defId].name} 各邊 +1`);
+    },
+  },
+
+  // 毒計（賈詡）：登場時若翻轉至少一張敵牌，對手隨機一張手牌四邊各 −1
+  '1195-jiaxu': onEntryFlip('1195-jiaxu', '毒計', (ctx, cell) => {
+    const me = cardAt(ctx, cell)!;
+    const t = ctx.pick(ctx.s.hands[other(me.owner)]);
+    if (!t) return;
+    ctx.adjust(t, -1);
+    ctx.say(me, '1195-jiaxu', '對手一張手牌各邊 -1');
+  }),
+
+  // 託孤（劉備）：自己被翻面時，原持有方抽 1 張，抽到的牌四邊各 +1
+  '1195-liubei': {
+    name: '託孤',
+    onFlipped(ctx, cell, prevOwner) {
+      const me = cardAt(ctx, cell)!;
+      if (!ctx.draw(prevOwner, 1)) return;
+      const hand = ctx.s.hands[prevOwner];
+      ctx.adjust(hand[hand.length - 1], 1);
+      ctx.say(me, '1195-liubei', '原持有方抽 1 張，抽到的牌各邊 +1');
+    },
+  },
+
+  // 空城（諸葛亮）：第一次將被比點翻面時，若翻它的牌是唯一和自己相鄰的牌，改為不翻面
+  '1195-zhugeliang': {
+    name: '空城',
+    beforeFlipped(ctx, cell, by) {
+      const me = cardAt(ctx, cell)!;
+      if (!once(me, '1195-zhugeliang:first')) return null;
+      const around = adjacentCells(cell).filter((n) => cardAt(ctx, n));
+      if (around.length !== 1 || around[0] !== by) return null;
+      ctx.say(me, '1195-zhugeliang', '身邊只有來犯的敵人，不會被翻面');
+      return '空城';
+    },
+  },
+
+  // 坐鎮（孫權）：己方回合結束時，若場上有浸水的敵軍，自己最弱的一邊 +1（最多累計 +2）
+  '1195-sunquan': {
+    name: '坐鎮',
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const used = me.marks['1195-sunquan:n'] ?? 0;
+      if (used >= 2) return;
+      if (!unitsOf(ctx, other(me.owner)).some((n) => ctx.hasStatus(cardAt(ctx, n)!, 'jinshui'))) return;
+      me.marks['1195-sunquan:n'] = used + 1;
+      ctx.adjust(me, 1, [weakestSide(ctx, cell)]);
+      ctx.say(me, '1195-sunquan', '有敵軍浸水，最弱的邊 +1');
+    },
+  },
+
+  // 輔弼（張昭）：帶幕僚或幕簾的己方牌各自最弱的一邊 +1
+  '1195-zhangzhao': {
+    name: '輔弼',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const targets = [...unitsOf(ctx, me.owner, cell), cell].filter((n) => hasAdvisor(ctx, cardAt(ctx, n)!));
+      if (!targets.length) return;
+      for (const n of targets) ctx.adjust(cardAt(ctx, n)!, 1, [weakestSide(ctx, n)]);
+      ctx.say(me, '1195-zhangzhao', `${targets.length} 名帶幕僚的己方牌最弱的邊 +1`);
+    },
+  },
+
+  // 怒喝（張飛）：登場時若翻轉至少一張敵牌，相鄰且沒被翻的敵軍朝向自己的邊 −1
+  '1403-zhangfei': onEntryFlip('1403-zhangfei', '怒喝', (ctx, cell, flipped) => {
+    const me = cardAt(ctx, cell)!;
+    const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => !flipped.includes(n));
+    if (!foes.length) return;
+    for (const f of foes) ctx.adjust(cardAt(ctx, f)!, -1, [sideToward(f, cell)!]);
+    ctx.say(me, '1403-zhangfei', `${foes.length} 名相鄰敵軍朝向自己的邊 -1`);
+  }),
+
+  // 抬櫬（龐德）：自己被比點翻面時，翻它的那張牌朝向自己的邊 −2
+  '1403-pangde': {
+    name: '抬櫬',
+    onFlipped(ctx, cell, _prev, by) {
+      const t = by === cell ? null : cardAt(ctx, by);
+      const side = sideToward(by, cell);
+      if (!t || side === null) return;
+      ctx.adjust(t, -2, [side]);
+      ctx.say(cardAt(ctx, cell)!, '1403-pangde', `${CARD_MAP[t.defId].name} 朝向自己的邊 -2`);
     },
   },
 };

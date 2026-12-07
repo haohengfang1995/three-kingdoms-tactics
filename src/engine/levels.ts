@@ -1,6 +1,6 @@
 import { CARD_MAP, CARDS } from './cards';
 import skillCatalogue from '../../docs/allskills.md?raw';
-import { SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import { CARD_SKILL_SUPPLEMENTS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
 // 有不同造型的武將在 Lv2 換圖；更高等級沿用這張圖，直到另有設定。
 import guojiaLv2Card from '../ui/assets/resource/king_ui/assets/card_m/301.png';
 import zhangliaoLv2Card from '../ui/assets/resource/king_ui/assets/card_m/302.png';
@@ -104,10 +104,9 @@ function readCatalogue(markdown: string): Map<string, CatalogueCard> {
       const unknown = label.match(/🔴 ID (\d+)/);
       if (unknown) {
         const id = unknown[1];
+        // 原創補案只在文件記錄，畫面上不標示 ID 與「原創補案」
         const supplement = SKILL_SUPPLEMENTS[id];
-        return supplement
-          ? { ...supplement, id, name: `${supplement.name}（ID ${id}）`, desc: `原創補案。${supplement.desc}` }
-          : { id, name: `未知技能（ID ${id}）`, desc: '原版效果待確認。' };
+        return supplement ? { ...supplement, id } : { id, name: '未知技能', desc: '原版效果待確認。' };
       }
       const desc = descriptions[index];
       const separator = desc?.indexOf('：') ?? -1;
@@ -127,7 +126,12 @@ const catalogue = readCatalogue(skillCatalogue);
 
 function catalogueSkills(id: string, level: number): LevelSkill[] {
   const card = CARD_MAP[id];
-  return catalogue.get(card.name)?.levels.get(level) ?? [];
+  const skills = catalogue.get(card.name)?.levels.get(level) ?? [];
+  // 同一個未知 ID 在不同武將身上換成各自的補案（技能 ID 為「參考 ID-武將 id」）
+  return skills.map((k) => {
+    const own = k.id ? CARD_SKILL_SUPPLEMENTS[k.id]?.[id] : undefined;
+    return own ? { ...own, id: `${k.id}-${id}` } : k;
+  });
 }
 
 /**
