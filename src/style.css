@@ -204,7 +204,28 @@ button:disabled { opacity: 0.4; cursor: default; }
 .who b { font-size: 1.4rem; margin-left: 4px; }
 .who.ai b { color: #ff9a8a; }
 .who.me b { color: #8fd3e6; }
-.log { font-size: 0.78rem; opacity: 0.7; text-align: right; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* 戰報：窄螢幕在下方，寬螢幕固定在棋盤右側 */
+.battle-log { background: rgba(255, 255, 255, 0.05); border-radius: 8px; padding: 6px 10px; }
+.battle-log h4 { margin: 0 0 4px; font-family: var(--serif); font-size: 0.85rem; color: var(--gold); }
+.battle-log ol { list-style: none; margin: 0; padding: 0; max-height: 32vh; overflow-y: auto; font-size: 0.78rem; line-height: 1.5; }
+.battle-log li { padding: 2px 0 2px 8px; border-left: 3px solid transparent; }
+.battle-log li.move { margin-top: 6px; font-weight: 700; }
+.battle-log li.me { border-left-color: #8fd3e6; }
+.battle-log li.ai { border-left-color: #ff9a8a; }
+.battle-log li.flip.me { color: #bfe9f5; }
+.battle-log li.flip.ai { color: #ffc2b8; }
+.battle-log li.blocked { opacity: 0.85; font-style: italic; }
+.battle-log li.skill { opacity: 0.9; }
+.battle-log li.note { opacity: 0.7; }
+@media (min-width: 1000px) {
+  .battle-log {
+    position: fixed; top: 12px; bottom: 12px;
+    left: calc(50% + 280px); width: min(380px, calc(50% - 300px));
+    display: flex; flex-direction: column;
+  }
+  .battle-log ol { max-height: none; flex: 1; }
+}
 
 .hand { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; min-height: 20vw; max-height: 120px; }
 .ai-hand .card { transform: scale(0.88); }

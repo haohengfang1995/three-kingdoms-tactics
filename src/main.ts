@@ -1,5 +1,6 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME, PLAYER_NPCS, SOLDIER } from './engine/cards';
+import { opposite, other, sideToward } from './engine/board';
 import { applyMove, baseStats, boardStat, createGame, openingBonusNotes, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
@@ -515,7 +516,14 @@ let state: GameState;
 let selected: number | null = null;
 let busy = false;
 let infoText = '';
-let logLines: string[] = [];
+/** 戰報：每一手的過程，顯示在對戰畫面旁邊 */
+interface LogEntry {
+  text: string;
+  /** 這行屬於哪一方（決定顏色） */
+  who?: Player;
+  kind?: 'move' | 'flip' | 'blocked' | 'skill' | 'note';
+}
+let logLines: LogEntry[] = [];
 let anim: { placed?: number; flipped: Set<number>; blocked: Set<number> } = { flipped: new Set(), blocked: new Set() };
 let aiPreview: number | null = null;
 /** 這局挑戰的關卡（關卡模式以外為 null） */
@@ -530,7 +538,10 @@ function startGame() {
   state = createGame(battleDeck(), battleStage ? battleStage.deck : randomDeck(), first);
   selected = null;
   busy = false;
-  logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。', ...openingBonusNotes(state)];
+  logLines = [
+    { text: first === HUMAN ? '對局開始，你先攻。' : '對局開始，電腦先攻。', kind: 'note' },
+    ...openingBonusNotes(state).map((text): LogEntry => ({ text, kind: 'skill' })),
+  ];
   infoText = '點選手牌，再點棋盤空格出牌。';
   anim = { flipped: new Set(), blocked: new Set() };
   renderGame();
@@ -607,11 +618,13 @@ function renderGame() {
       <div class="hand my-hand">${handRow(HUMAN)}</div>
       <div class="bar bottom">
         <span class="who me">你 <b>${s0}</b><small>牌庫 ${state.piles[HUMAN].length}</small></span>
-        <span class="log">${esc(logLines[logLines.length - 1] || '')}</span>
       </div>
+      ${battleLogHtml()}
       ${state.finished ? resultOverlay(s0, s1) : ''}
     </div>`;
 
+  const logEl = app.querySelector('#battle-log');
+  if (logEl) logEl.scrollTop = logEl.scrollHeight;
   app.querySelector('#back')!.addEventListener('click', renderMenu);
   app.querySelectorAll<HTMLButtonElement>('.slot').forEach((b) =>
     b.addEventListener('click', () => {
@@ -692,25 +705,62 @@ function resultOverlay(s0: number, s1: number): string {
   </div></div>`;
 }
 
-function eventText(e: GameEvent, before: GameState, after: GameState): string | null {
+const CELL_NAME = ['左上', '上方', '右上', '左方', '中央', '右方', '左下', '下方', '右下'];
+const whoName = (p: Player) => (p === HUMAN ? '你' : '電腦');
+
+/** 把一個事件寫成戰報；翻轉會附上比點的邊與點數，點數沒有比較大卻翻面時註明是技能造成的 */
+function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry | null {
+  const cardAt = (cell: number) => after.board[cell] ?? before.board[cell];
   const nameAt = (cell: number) => {
-    const c = after.board[cell] ?? before.board[cell];
+    const c = cardAt(cell);
     return c ? CARD_MAP[c.defId].name : '？';
   };
+  const findByUid = (uid: number) =>
+    [...after.board, ...before.board, ...after.hands.flat(), ...before.hands.flat()].find((c) => c?.uid === uid) ?? null;
   switch (e.type) {
     case 'place': {
       const c = before.hands[e.player].find((h) => h.uid === e.uid);
-      return `${e.player === HUMAN ? '你' : '電腦'}打出 ${c ? CARD_MAP[c.defId].name : nameAt(e.cell)}`;
+      return { text: `${whoName(e.player)}打出 ${c ? CARD_MAP[c.defId].name : nameAt(e.cell)}，放在${CELL_NAME[e.cell]}`, who: e.player, kind: 'move' };
     }
-    case 'flip': return `${nameAt(e.by)}${e.combo ? '（連鎖）' : ''}翻轉了 ${nameAt(e.cell)}`;
-    case 'blocked': return `${nameAt(e.cell)} 受【${e.reason}】保護`;
-    case 'skill': return e.player === undefined ? e.text : `${e.player === HUMAN ? '你' : '電腦'}${e.text}`;
-    case 'leave': return `${e.name} 離場`;
-    case 'summon': return `召喚了 ${e.name}`;
-    case 'move': return `${nameAt(e.to)} 從 ${e.from + 1} 號格移到 ${e.to + 1} 號格`;
-    case 'discard': return `${e.player === HUMAN ? '你' : '電腦'}棄掉 ${e.count} 張手牌`;
-    case 'draw': return `${e.player === HUMAN ? '你' : '電腦'}從牌庫抽了 ${e.count} 張`;
+    case 'flip': {
+      const loser = other(e.to);
+      const victim = `${whoName(loser)}的${nameAt(e.cell)}`;
+      const by = cardAt(e.by);
+      const attacker = by ? `${whoName(e.to)}的${nameAt(e.by)}` : whoName(e.to);
+      const sd = by && e.by !== e.cell ? sideToward(e.by, e.cell) : null;
+      if (e.combo || sd === null) {
+        return { text: `${attacker} 以技能翻轉了 ${victim}`, who: e.to, kind: 'flip' };
+      }
+      const atk = boardStat(after, e.by, sd);
+      const def = boardStat(after, e.cell, opposite(sd));
+      const cmp = atk > def
+        ? `${SIDE_LABEL[sd]} ${fmt(atk)} > ${SIDE_LABEL[opposite(sd)]} ${fmt(def)}`
+        : `${SIDE_LABEL[sd]} ${fmt(atk)} 對 ${SIDE_LABEL[opposite(sd)]} ${fmt(def)}，因技能效果翻轉`;
+      return { text: `${attacker} 翻轉了 ${victim}（${cmp}）`, who: e.to, kind: 'flip' };
+    }
+    case 'blocked': {
+      const c = cardAt(e.cell);
+      return { text: `${c ? `${whoName(c.owner)}的` : ''}${nameAt(e.cell)} 受【${e.reason}】保護，沒有被翻轉`, who: c?.owner, kind: 'blocked' };
+    }
+    case 'skill': {
+      if (e.player !== undefined) return { text: `${whoName(e.player)}${e.text}`, who: e.player, kind: 'skill' };
+      const c = findByUid(e.uid);
+      return { text: c ? `${whoName(c.owner)}的${e.text}` : e.text, who: c?.owner, kind: 'skill' };
+    }
+    case 'leave': return { text: `${e.name} 離場`, kind: 'skill' };
+    case 'summon': return { text: `召喚了 ${e.name}`, kind: 'skill' };
+    case 'move': return { text: `${nameAt(e.to)} 從${CELL_NAME[e.from]}移到${CELL_NAME[e.to]}`, kind: 'skill' };
+    case 'discard': return { text: `${whoName(e.player)}棄掉 ${e.count} 張手牌`, who: e.player, kind: 'skill' };
+    case 'draw': return { text: `${whoName(e.player)}從牌庫抽了 ${e.count} 張`, who: e.player, kind: 'skill' };
   }
+}
+
+/** 戰報面板：寬螢幕時在棋盤右側，窄螢幕時在畫面下方 */
+function battleLogHtml(): string {
+  const rows = logLines
+    .map((l) => `<li class="${l.kind ?? ''} ${l.who === undefined ? '' : l.who === HUMAN ? 'me' : 'ai'}">${esc(l.text)}</li>`)
+    .join('');
+  return `<aside class="battle-log"><h4>戰報</h4><ol id="battle-log">${rows}</ol></aside>`;
 }
 
 function doMove(handIndex: number, cell: number) {
@@ -724,9 +774,10 @@ function doMove(handIndex: number, cell: number) {
     if (e.type === 'flip') anim.flipped.add(e.cell);
     if (e.type === 'blocked') anim.blocked.add(e.cell);
   }
-  const texts = events.map((e) => eventText(e, before, next)).filter((t): t is string => !!t);
-  logLines.push(...texts);
-  infoText = texts.slice(1).join('；') || texts[0] || '';
+  const entries = events.map((e) => eventEntry(e, before, next)).filter((t): t is LogEntry => !!t);
+  logLines.push(...entries);
+  const texts = entries.map((l) => l.text);
+  infoText = esc(texts.slice(1).join('；') || texts[0] || '');
   if (state.finished && !settled) settle();
   renderGame();
   if (!state.finished && state.turn === AI) aiTurn();

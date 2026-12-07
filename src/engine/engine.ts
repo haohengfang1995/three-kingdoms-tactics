@@ -613,7 +613,7 @@ class Resolver implements SkillContext {
     card.owner = to;
     card.flipped++;
     card.statuses = card.statuses.filter((st) => st.kind === 'silence');
-    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack });
+    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
     this.dropSourced(card.uid);
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev, by));

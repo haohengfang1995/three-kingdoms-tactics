@@ -134,7 +134,7 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'place'; player: Player; cell: number; uid: number }
-  | { type: 'flip'; cell: number; by: number; combo: boolean }
+  | { type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player }
   | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }
