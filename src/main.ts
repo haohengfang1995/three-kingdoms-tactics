@@ -475,6 +475,7 @@ function eventText(e: GameEvent, before: GameState, after: GameState): string | 
     case 'leave': return `${e.name} 離場`;
     case 'summon': return `召喚了 ${e.name}`;
     case 'move': return `${nameAt(e.to)} 從 ${e.from + 1} 號格移到 ${e.to + 1} 號格`;
+    case 'discard': return `${e.player === HUMAN ? '你' : '電腦'}棄掉 ${e.count} 張手牌`;
     case 'draw': return `${e.player === HUMAN ? '你' : '電腦'}從牌庫抽了 ${e.count} 張`;
   }
 }

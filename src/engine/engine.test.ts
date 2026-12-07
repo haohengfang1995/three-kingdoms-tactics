@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, boardStat, createGame, DECK_SIZE, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
+import { applyMove, boardStat, createGame, DECK_SIZE, legalMoves, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
 import { chooseMove } from './ai';
 import { CARDS, CARD_MAP } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
@@ -671,6 +671,132 @@ describe('Lv2～Lv5 技能（6a）', () => {
   });
 });
 
+describe('Lv2～Lv5 技能（6b）', () => {
+  function lv(s: GameState, p: Player, i: number, level: number) {
+    s.hands[p][i].level = level;
+    return s;
+  }
+
+  it('警戒：敵人一放到身旁就搶先攻擊', () => {
+    let s = lv(createGame(['guanyu', ...W], ['zhaoyun', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 關羽上 8 > 趙雲下 6
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('英烈：遭翻面時削弱攻擊者並離場', () => {
+    let s = lv(createGame(['sunjian', ...W], ['zhoutai', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 周泰下 8 > 孫堅上 7
+    expect(s.board[4]).toBeNull();
+    expect(boardStat(s, 1, 0)).toBe(7);
+  });
+
+  it('應援：相鄰友軍遭翻時送回原擁有者手中', () => {
+    let s = lv(createGame(['lingtong', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1); // 貂蟬
+    s = play(s, 0, 2); // 趙雲左 6 > 貂蟬右 1
+    expect(s.board[1]).toBeNull();
+    expect(s.hands[0].map((c) => c.defId)).toContain('diaochan');
+  });
+
+  it('幽歌：相鄰友軍遭翻後改為離場', () => {
+    let s = lv(createGame(['zhenji', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 3);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1);
+    s = play(s, 0, 2);
+    expect(s.board[1]).toBeNull();
+    expect(s.hands[0].map((c) => c.defId)).not.toContain('diaochan');
+  });
+
+  it('涅槃：第一次遭翻面會自動翻回來', () => {
+    let s = lv(createGame(['pangtong', ...W], ['zhoutai', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 周泰下 8 > 龐統上 6
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('堅守：翻轉其他單位前不會翻面', () => {
+    let s = lv(createGame(['luxun', ...W], ['diaochan', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 4);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 1 }); // 謙遜：1 < 6，但有堅守
+    expect(owner(state, 4)).toBe(0);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'blocked', reason: '堅守' }));
+  });
+
+  it('陷陣：翻過來的單位接著攻擊', () => {
+    let s = lv(createGame(['zhaoyun', 'gaoshun', ...W.slice(1)], ['guanyu', 'diaochan', ...W.slice(1)], 1), 0, 1, 2);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 8);
+    s = play(s, 0, 2); // 貂蟬
+    s = play(s, 0, 4); // 高順上 7 > 關羽下 4 → 關羽右 3 > 貂蟬左 1
+    expect([owner(s, 1), owner(s, 2)]).toEqual([0, 0]);
+  });
+
+  it('雪恨1：敵方回合有友軍遭翻時，己方單位出擊', () => {
+    let s = lv(createGame(['liubei', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 3);
+    s = play(s, 0, 6);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1);
+    const { events } = applyMove(s, { handIndex: 0, cell: 2 });
+    expect(events.some((e) => e.type === 'skill' && e.text.includes('雪恨1'))).toBe(true);
+  });
+
+  it('禁宵：手上還有牌的玩家不能抽牌', () => {
+    let s = lv(createGame(['gaoshun', ...W], ['guojia', ...W], 0), 0, 0, 5);
+    lv(s, 1, 0, 4); // 郭嘉 Lv4：先知（加點後抽一張）
+    s.piles[1] = [makeCard('zhaoyun', 1)];
+    s = play(s, 0, 8);
+    s = play(s, 0, 0);
+    expect(s.piles[1].length).toBe(1);
+  });
+
+  it('使節：第一個翻轉自己的單位也跟著翻面', () => {
+    let s = lv(createGame(['lusu', ...W], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    s = play(s, 0, 8); // 締約消耗在不相鄰的牌上
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 趙雲下 6 > 魯肅上 2
+    expect(owner(s, 4)).toBe(1);
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('詐降：入場倒戈，首次被攻擊時無論點數都會被翻回', () => {
+    let s = lv(createGame(['huanggai', 'diaochan', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    expect(owner(s, 4)).toBe(1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1); // 貂蟬下 1 < 黃蓋上 5，仍翻回
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('精巧：己方手牌較多時免於翻面', () => {
+    let s = lv(createGame(['xushu', ...W], ['zhaoyun', ...W], 0), 0, 0, 4);
+    s = play(s, 0, 4);
+    s.hands[0].push(makeCard('zhaoyun', 0));
+    s = play(s, 0, 1); // 趙雲下 6 > 徐庶上 4，但己方手牌 5 > 4
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('緘默：遭翻轉就離場', () => {
+    let s = lv(createGame(['yujin', ...W], ['zhoutai', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 周泰被禁言；下 8 > 于禁上 6
+    expect(s.board[4]).toBeNull();
+  });
+
+  it('犬子：將要翻面時改由關興取代', () => {
+    let s = lv(createGame(['guanyu', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    s = play(s, 0, 5); // 趙雲左 6 > 關羽右 3
+    expect(s.board[4]!.defId).toBe('guanxing');
+    expect(owner(s, 4)).toBe(0);
+  });
+});
+
 describe('整局', () => {
   const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
   const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
@@ -692,6 +818,24 @@ describe('整局', () => {
     for (let g = 0; g < 80; g++) {
       const pick = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => c.id);
       finish(createGame(pick(), pick(), (g % 2) as Player, g + 1), 'easy');
+    }
+  });
+
+  it('隨機等級（Lv1～Lv5）隨機出牌 300 局不會出錯', () => {
+    let rnd = 12345;
+    const r = (n: number) => {
+      rnd = (rnd * 1103515245 + 12345) % 2147483648;
+      return rnd % n;
+    };
+    for (let g = 0; g < 300; g++) {
+      const pick = () => [...CARDS].sort(() => r(3) - 1).slice(0, DECK_SIZE).map((c) => c.id);
+      let s = createGame(pick(), pick(), (g % 2) as Player, g + 1);
+      for (const c of [...s.hands[0], ...s.hands[1], ...s.piles[0], ...s.piles[1]]) c.level = 1 + r(5);
+      for (let i = 0; i < 40 && !s.finished; i++) {
+        const moves = legalMoves(s);
+        s = applyMove(s, moves[r(moves.length)]).state;
+      }
+      expect(s.finished).toBe(true);
     }
   });
 

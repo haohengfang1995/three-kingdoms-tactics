@@ -97,7 +97,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const hand = ctx.s.hands[other(me.owner)];
-      for (const c of hand) c.revealed = true;
+      for (const c of hand) c.seenBy = [...new Set([...(c.seenBy ?? []), me.owner])];
       if (hand.length) ctx.say(me, '1171', `看見對手 ${hand.length} 張手牌`);
     },
   },

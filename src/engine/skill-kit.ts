@@ -44,6 +44,8 @@ export interface SkillContext {
   pick<T>(items: readonly T[]): T | undefined;
   /** 讓某格的牌離場（不回手牌、不計分） */
   leave(cell: number): void;
+  /** 把某玩家的一張手牌移出遊戲 */
+  discard(player: Player, card: CardInstance): void;
   /** 在空格召喚一張牌；token 為 true 時是分身 */
   summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null;
   /** 把牌變成另一名武將（重設增減與狀態） */
@@ -54,8 +56,11 @@ export interface SkillContext {
   reenter(from: number, to: number): number[];
   /** 把場上的牌收回某玩家手中（重設增減與狀態） */
   returnToHand(cell: number, player: Player): void;
-  /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo。回傳被翻轉的格子 */
-  attack(cell: number, opts?: { only?: number; forcedTo?: Player }): number[];
+  /**
+   * 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo；
+   * reach 指定時改用這個攻擊範圍。回傳被翻轉的格子
+   */
+  attack(cell: number, opts?: { only?: number; forcedTo?: Player; reach?: 'arrow' }): number[];
   /** 記錄技能發動訊息 */
   say(card: CardInstance, skillId: string, text: string): void;
 }
@@ -99,8 +104,20 @@ export interface SkillHandler {
   interceptAttack?(ctx: SkillContext, cell: number, a: Attack): boolean;
   /** 這張牌主動比點之後（戰後）。flipped 為這次翻轉的格子，sides 為成功翻轉時用到的邊 */
   afterAttack?(ctx: SkillContext, cell: number, flipped: number[], sides: Side[], entering: boolean): void;
-  /** 自己被翻面之後。prevOwner 為翻面前的持有者 */
-  onFlipped?(ctx: SkillContext, cell: number, prevOwner: Player): void;
+  /** 自己被翻面之後。prevOwner 為翻面前的持有者，by 為造成翻面的格子 */
+  onFlipped?(ctx: SkillContext, cell: number, prevOwner: Player, by: number): void;
+  /** 被攻擊、比點後仍未被翻面時 */
+  onAttacked?(ctx: SkillContext, cell: number, from: number): void;
+  /** 被攻擊時不論點數都會翻面的條件版（詐降） */
+  losesTo?(ctx: SkillContext, cell: number, a: Attack): boolean;
+  /** 任何一名己方單位（不限相鄰）主動比點並翻轉其他牌之後 */
+  onFriendlyFlips?(ctx: SkillContext, cell: number, allyCell: number): void;
+  /** 有玩家從牌庫抽到牌之後（player 抽了 n 張） */
+  onCardsDrawn?(ctx: SkillContext, cell: number, player: Player, n: number): void;
+  /** 場上有任何單位離場之後 */
+  onAnyLeave?(ctx: SkillContext, cell: number, left: CardInstance): void;
+  /** 在場時阻止某玩家抽牌（禁宵、閉月） */
+  blocksDraw?(ctx: SkillContext, holder: CardInstance, player: Player): boolean;
   /** 相鄰的友軍被翻面之後（友軍指翻面前與自己同一方） */
   onAllyFlipped?(ctx: SkillContext, cell: number, flippedCell: number, to: Player): void;
   /** 相鄰友軍主動比點並翻轉其他牌之後 */

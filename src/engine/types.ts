@@ -42,8 +42,8 @@ export interface CardInstance {
   statuses: Status[];
   /** 召喚出來的分身：翻面前會消失 */
   token?: boolean;
-  /** 手牌已被對手看見（占星） */
-  revealed?: boolean;
+  /** 看得到這張手牌或牌庫牌的玩家（占星、觀星）；持有者自己的手牌一律看得到 */
+  seenBy?: Player[];
   /** 玩家視角中看不到內容的牌（對手手牌、牌庫）；defId 為空字串 */
   hidden?: boolean;
 }
@@ -89,6 +89,8 @@ export interface PlayerEffects {
   nextCardBonus: number;
   /** 這名玩家上一張打出的牌（甄姬【洛水】）；0 表示還沒出過牌 */
   lastPlayedUid: number;
+  /** 這名玩家最近一次有牌被翻走的步數 + 1（雪恨、安樂）；0 表示還沒有 */
+  lostAt: number;
 }
 
 export interface GameState {
@@ -116,6 +118,7 @@ export type GameEvent =
   | { type: 'leave'; cell: number; uid: number; name: string }
   | { type: 'summon'; cell: number; uid: number; name: string }
   | { type: 'draw'; player: Player; count: number }
+  | { type: 'discard'; player: Player; count: number }
   | { type: 'move'; from: number; to: number; uid: number };
 
 export interface Move {
