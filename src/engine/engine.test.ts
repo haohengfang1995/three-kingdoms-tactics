@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, boardStat, createGame, handStat, score, skillIdsOf, makeCard } from './engine';
+import { applyMove, boardStat, createGame, handStat, hasStatus, score, skillIdsOf, makeCard } from './engine';
 import { chooseMove } from './ai';
 import { CARDS } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
@@ -179,6 +179,105 @@ describe('Lv1 技能', () => {
     s = play(s, 0, 6);
     s = play(s, 0, 8); // 馬超進場 → 孫堅各邊 -1
     expect(stats(s, 0)).toEqual([6, 7, 7, 6]);
+  });
+});
+
+describe('狀態與技能失效', () => {
+  it('定數：相鄰敵軍技能失效（陸遜的謙遜不再生效）', () => {
+    let s = createGame(['simayi', ...W], ['luxun', ...W], 1);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0); // 司馬懿右 4 vs 陸遜左 6
+    expect(owner(s, 1)).toBe(1);
+    expect(hasStatus(s.board[1]!, 'silence')).toBe(true);
+  });
+
+  it('潛襲：敵軍技能失效到本回合結束', () => {
+    let s = createGame(['lvmeng', ...W], ['luxun', ...W], 1);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0); // 呂蒙右 5 vs 陸遜左 6，謙遜失效 → 不翻
+    expect(owner(s, 1)).toBe(1);
+    expect(s.board[1]!.statuses).toEqual([]);
+  });
+
+  it('據守1：抵抗翻面到己方下次出牌前', () => {
+    let s = createGame(['caoren', ...W], ['guanyu', ...W], 0);
+    s = play(s, 0, 4);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 7 }); // 關羽上 8 > 曹仁下 6
+    expect(owner(state, 4)).toBe(0);
+    expect(events.some((e) => e.type === 'blocked')).toBe(true);
+    s = play(state, 0, 0);
+    expect(hasStatus(s.board[4]!, 'jushou')).toBe(false);
+  });
+
+  it('禁聲：對方下一張牌本回合技能失效', () => {
+    let s = createGame(['yujin', ...W], ['guojia', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8); // 先驅不發動
+    expect(handStat(s.hands[1][0], 0)).toBe(6);
+    expect(s.board[8]!.statuses).toEqual([]);
+  });
+
+  it('圍潰：四周都是敵牌的敵人浸水', () => {
+    let s = createGame(['zhaoyun', 'xunyou', ...W.slice(1)], ['lvbu', ...W], 1);
+    s = play(s, 0, 0); // 呂布
+    s = play(s, 0, 1); // 趙雲左 6 < 呂布右 7
+    s = play(s, 0, 8);
+    s = play(s, 0, 3); // 荀攸上 4 < 呂布下 8；呂布四周都是敵牌
+    expect(owner(s, 0)).toBe(1);
+    expect(hasStatus(s.board[0]!, 'jinshui')).toBe(true);
+  });
+
+  it('連環：被翻面的敵人帶著連鎖再進攻一次', () => {
+    let s = createGame(['pangtong', 'zhaoyun', ...W.slice(1)], ['guanyu', 'diaochan', ...W.slice(1)], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 8); // 龐統：關羽取得連鎖
+    s = play(s, 0, 4); // 貂蟬
+    s = play(s, 0, 2); // 趙雲翻關羽 → 關羽下 4 > 貂蟬上 1
+    expect(owner(s, 1)).toBe(0);
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('心術、幕僚：翻過來的牌取得幕僚，有相鄰友軍時擋一次翻面', () => {
+    let s = createGame(['masu', ...W], ['diaochan', 'guanyu', ...W.slice(1)], 1);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0); // 馬謖翻貂蟬
+    expect(hasStatus(s.board[1]!, 'muliao')).toBe(true);
+    s = play(s, 0, 2); // 關羽左 7 > 貂蟬右 1，被幕僚擋下
+    expect(owner(s, 1)).toBe(0);
+    expect(hasStatus(s.board[1]!, 'muliao')).toBe(false);
+  });
+
+  it('業炎1：相鄰敵軍扣 1 點，持有者回合開始回復', () => {
+    let s = createGame(['zhouyu', ...W], ['zhaoyun', ...W], 1);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0);
+    expect(boardStat(s, 1, 3)).toBe(5);
+    expect(owner(s, 1)).toBe(1); // 周瑜右 5 不大於 5
+    s = play(s, 0, 8);
+    expect(boardStat(s, 1, 3)).toBe(6);
+  });
+
+  it('締約：對手下一張牌放在身旁就不能攻擊', () => {
+    let s = createGame(['lusu', ...W], ['guanyu', ...W], 0);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 關羽下 4 > 魯肅上 2，但不能攻擊
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('名士：相鄰友軍取得幕僚', () => {
+    let s = createGame(['zhaoyun', 'yuanshao', ...W.slice(1)], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1);
+    expect(hasStatus(s.board[0]!, 'muliao')).toBe(true);
+  });
+
+  it('紅顏1：抵抗 1 次翻面', () => {
+    let s = createGame(['caiwenji', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1);
+    expect(owner(s, 4)).toBe(0);
+    expect(hasStatus(s.board[4]!, 'hongyan')).toBe(false);
   });
 });
 

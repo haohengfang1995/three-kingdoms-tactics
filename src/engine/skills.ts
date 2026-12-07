@@ -1,5 +1,5 @@
 import { adjacentCells, CORNERS, neighbor, other, SIDES, sideToward } from './board';
-import type { CardInstance, GameState, Player, Side } from './types';
+import type { CardInstance, GameState, Player, Side, Status, StatusKind } from './types';
 
 /*
  * 技能註冊表：以參考技能 ID（docs/allskills.md、level-skill-supplements.ts）對應效果。
@@ -36,8 +36,11 @@ export interface SkillContext {
   handTotal(card: CardInstance): number;
   /** 調整點數（經過天香、國色等光環），sides 省略表示四邊 */
   adjust(card: CardInstance, delta: number, sides?: readonly Side[]): void;
-  /** 把某格的牌翻給 to */
-  flip(cell: number, to: Player, by: number): void;
+  /** 把某格的牌翻給 to；attack 為 true 表示比點造成的翻面（會被抵抗翻面的狀態擋下）。回傳是否翻成功 */
+  flip(cell: number, to: Player, by: number, opts?: { attack?: boolean }): boolean;
+  /** 給予狀態；同種狀態取較大的層數。回傳是否成功（業炎可能被天香擋下） */
+  addStatus(card: CardInstance, status: Status): boolean;
+  hasStatus(card: CardInstance, kind: StatusKind): boolean;
   /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；回傳被翻轉的格子 */
   attack(cell: number, opts?: { only?: number }): number[];
   /** 記錄技能發動訊息 */
@@ -114,9 +117,146 @@ function firstDefense(id: string, name: string, cond: (ctx: SkillContext, a: Att
   };
 }
 
+/** 登場時給自己狀態 */
+function selfStatus(id: string, name: string, make: (ctx: SkillContext, me: CardInstance) => Status, text: string): SkillHandler {
+  return {
+    name,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ctx.addStatus(me, make(ctx, me))) ctx.say(me, id, text);
+    },
+  };
+}
+
+/** 業炎N：登場時相鄰敵軍中業炎 */
+function yeyan(id: string, n: number): SkillHandler {
+  return {
+    name: `業炎${n}`,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let hit = 0;
+      for (const f of ownersAround(ctx, cell, other(me.owner))) {
+        if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
+      }
+      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，各邊 -${n}`);
+    },
+  };
+}
+
 // ───────── 技能 ─────────
 
 export const SKILLS: Record<string, SkillHandler> = {
+
+  // 定數：登場會清掉相鄰敵軍的技能
+  '1021': {
+    name: '定數',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foes = ownersAround(ctx, cell, other(me.owner));
+      for (const f of foes) ctx.addStatus(cardAt(ctx, f)!, { kind: 'silence', n: 1 });
+      if (foes.length) ctx.say(me, '1021', `${foes.length} 名相鄰敵軍技能失效`);
+    },
+  },
+
+  // 據守1：抵抗翻面，持續到己方下一次出牌前
+  '1041': selfStatus('1041', '據守1', (_ctx, me) => ({ kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } }), '抵抗翻面到己方下次出牌前'),
+
+  // 圍潰：登場時，讓四周沒有空格或友軍的敵人進入浸水
+  '1176': {
+    name: '圍潰',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let hit = 0;
+      ctx.s.board.forEach((c, i) => {
+        if (!c || c.owner === me.owner) return;
+        const trapped = adjacentCells(i).every((n) => cardAt(ctx, n) && cardAt(ctx, n)!.owner !== c.owner);
+        if (trapped && ctx.addStatus(c, { kind: 'jinshui', n: 1 })) hit++;
+      });
+      if (hit) ctx.say(me, '1176', `${hit} 名被包圍的敵軍浸水`);
+    },
+  },
+
+  // 連環：登場賦予全場敵人連鎖，讓它們被翻面後嘗試進攻一次
+  '1181': {
+    name: '連環',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let hit = 0;
+      for (const c of ctx.s.board) if (c && c.owner !== me.owner && ctx.addStatus(c, { kind: 'chain', n: 1 })) hit++;
+      if (hit) ctx.say(me, '1181', `${hit} 名敵軍取得連鎖`);
+    },
+  },
+
+  // 幕僚：有相鄰友軍時可擋一次翻面。自身翻面後解除
+  '1191': selfStatus('1191', '幕僚', () => ({ kind: 'muliao', n: 1 }), '取得幕僚'),
+
+  // 業炎1：業炎使敵軍扣 1 點，逐回合回復 1 點，翻面也會解除
+  '1211': yeyan('1211', 1),
+
+  // 締約：對手下一張牌若放在身旁則不能攻擊到回合結束。自身翻面後失效
+  '1252': {
+    name: '締約',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.s.effects[other(me.owner)].noAttackNearBy = me.uid;
+      ctx.say(me, '1252', '對手下一張牌若放在身旁，本回合不能攻擊');
+    },
+    onFlipped(ctx, cell, prevOwner) {
+      const fx = ctx.s.effects[other(prevOwner)];
+      if (fx.noAttackNearBy === cardAt(ctx, cell)!.uid) fx.noAttackNearBy = 0;
+    },
+  },
+
+  // 潛襲：入場時暫時清空敵軍技能，持續到本回合結束
+  '1261': {
+    name: '潛襲',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let hit = 0;
+      for (const c of ctx.s.board) {
+        if (c && c.owner !== me.owner && ctx.addStatus(c, { kind: 'silence', n: 1, until: { player: me.owner, phase: 'end' } })) hit++;
+      }
+      if (hit) ctx.say(me, '1261', `${hit} 名敵軍技能失效到本回合結束`);
+    },
+  },
+
+  // 心術：被自己翻過來的單位取得幕僚
+  '1340': {
+    name: '心術',
+    afterAttack(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      for (const f of flipped) ctx.addStatus(cardAt(ctx, f)!, { kind: 'muliao', n: 1 });
+      if (flipped.length) ctx.say(me, '1340', `${flipped.length} 張翻過來的牌取得幕僚`);
+    },
+  },
+
+  // 禁聲：對方下一張出牌會失去技能，持續到回合結束。自身翻面後失效
+  '1360': {
+    name: '禁聲',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.s.effects[other(me.owner)].silenceNextBy = me.uid;
+      ctx.say(me, '1360', '對方下一張牌技能失效');
+    },
+    onFlipped(ctx, cell, prevOwner) {
+      const fx = ctx.s.effects[other(prevOwner)];
+      if (fx.silenceNextBy === cardAt(ctx, cell)!.uid) fx.silenceNextBy = 0;
+    },
+  },
+
+  // 紅顏1：能抵抗 1 次翻面。自身翻面後失效
+  '1411': selfStatus('1411', '紅顏1', () => ({ kind: 'hongyan', n: 1 }), '可抵抗 1 次翻面'),
+
+  // 名士：入場把幕僚給予相鄰友軍
+  '1552': {
+    name: '名士',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const allies = ownersAround(ctx, cell, me.owner);
+      for (const a of allies) ctx.addStatus(cardAt(ctx, a)!, { kind: 'muliao', n: 1 });
+      if (allies.length) ctx.say(me, '1552', `${allies.length} 名相鄰友軍取得幕僚`);
+    },
+  },
   // 先驅：入場時給自己這方的手牌加 1 點
   '1012': {
     name: '先驅',

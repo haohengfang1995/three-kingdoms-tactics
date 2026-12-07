@@ -2,19 +2,22 @@ import { CARD_MAP } from './cards';
 import { adjacentCells, neighbor, opposite, other, SIDES } from './board';
 import { levelOf, type LevelData } from './levels';
 import { SKILLS, type Attack, type SkillContext, type SkillHandler } from './skills';
-import type { CardInstance, GameEvent, GameState, Move, Player, Side, Stats } from './types';
+import type { CardInstance, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
  * 卡片的點數與技能依等級從 levels.ts 的 levelOf(id, level) 取得，技能效果見 skills.ts。
  *
  * 一步的結算順序：
- *   1. 出牌玩家的回合開始技能
- *   2. 牌放上棋盤（結姻：這張牌倒戈）
+ *   1. 出牌玩家的回合開始：到期狀態移除、業炎回復、回合開始技能
+ *   2. 牌放上棋盤（結姻：這張牌倒戈；禁聲：技能失效；締約：不能攻擊）
  *   3. 其他牌對「有牌進場」的反應（先登、飛矢；飛矢攔截成功則跳過 4、5）
  *   4. 登場技能
  *   5. 登場比點 → 同時翻面 → 被翻面、友軍被翻面、戰後、協同等技能
- *   6. 出牌玩家的回合結束技能（依棋盤格 0→8）
+ *   6. 出牌玩家的回合結束技能（依棋盤格 0→8），再移除到期狀態
+ *
+ * 狀態：翻面時清除身上的狀態（技能失效除外）。抵抗翻面的狀態只擋比點造成的翻面，
+ * 不擋倒戈（結姻、反骨、叛亂）。
  */
 
 export { SIDES, neighbor, opposite, other };
@@ -39,8 +42,15 @@ export function skillIdsOf(card: CardInstance): string[] {
   return levelData(card).skills.map((k) => k.id).filter((id): id is string => !!id);
 }
 
-/** 這張牌已實作的技能 */
+export const hasStatus = (card: CardInstance, kind: StatusKind) => card.statuses.some((st) => st.kind === kind);
+const statusN = (card: CardInstance, kind: StatusKind) => card.statuses.find((st) => st.kind === kind)?.n ?? 0;
+
+/** 技能失效中（定數、潛襲、禁聲、浸水） */
+export const isSilenced = (card: CardInstance) => hasStatus(card, 'silence') || hasStatus(card, 'jinshui');
+
+/** 這張牌目前會發動的技能（已實作且未失效） */
 function handlersOf(card: CardInstance): [string, SkillHandler][] {
+  if (isSilenced(card)) return [];
   return skillIdsOf(card).flatMap((id) => (SKILLS[id] ? [[id, SKILLS[id]] as [string, SkillHandler]] : []));
 }
 
@@ -58,8 +68,10 @@ export function baseStats(card: CardInstance): Stats {
 
 let uidSeq = 1;
 export function makeCard(defId: string, owner: Player, level = 1): CardInstance {
-  return { uid: uidSeq++, defId, level, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {} };
+  return { uid: uidSeq++, defId, level, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
 }
+
+const noEffects = (): PlayerEffects => ({ nextCardDefects: false, silenceNextBy: 0, noAttackNearBy: 0 });
 
 export function createGame(deck0: string[], deck1: string[], first: Player): GameState {
   return {
@@ -67,13 +79,18 @@ export function createGame(deck0: string[], deck1: string[], first: Player): Gam
     hands: [deck0.map((id) => makeCard(id, 0)), deck1.map((id) => makeCard(id, 1))],
     turn: first,
     turnNo: 0,
-    effects: [{ nextCardDefects: false }, { nextCardDefects: false }],
+    effects: [noEffects(), noEffects()],
     finished: false,
   };
 }
 
 export function cloneState(s: GameState): GameState {
-  const cc = (c: CardInstance): CardInstance => ({ ...c, mods: [...c.mods] as Stats, marks: { ...c.marks } });
+  const cc = (c: CardInstance): CardInstance => ({
+    ...c,
+    mods: [...c.mods] as Stats,
+    marks: { ...c.marks },
+    statuses: c.statuses.map((st) => ({ ...st })),
+  });
   return {
     board: s.board.map((c) => (c ? cc(c) : null)),
     hands: [s.hands[0].map(cc), s.hands[1].map(cc)],
@@ -91,10 +108,10 @@ export function handStat(card: CardInstance, side: Side): number {
   return clamp(baseStats(card)[side] + card.mods[side]);
 }
 
-/** 場上卡某一邊的實際點數 */
+/** 場上卡某一邊的實際點數（含業炎） */
 export function boardStat(s: GameState, cell: number, side: Side): number {
   const card = s.board[cell]!;
-  return clamp(baseStats(card)[side] + card.mods[side]);
+  return clamp(baseStats(card)[side] + card.mods[side] - statusN(card, 'yeyan'));
 }
 
 const totalStat = (s: GameState, cell: number) => SIDES.reduce<number>((acc, sd) => acc + boardStat(s, cell, sd), 0);
@@ -116,14 +133,64 @@ class Resolver implements SkillContext {
     return SIDES.reduce<number>((acc, sd) => acc + handStat(card, sd), 0);
   }
 
-  adjust(card: CardInstance, delta: number, sides: readonly Side[] = SIDES) {
+  /** 天香、國色等光環對一次點數調整的影響 */
+  private aura(card: CardInstance, delta: number): number {
     let d = delta;
     for (const holder of this.s.board) {
       if (!holder) continue;
       for (const [, h] of handlersOf(holder)) if (h.adjustAura) d = h.adjustAura(holder, card, d);
     }
+    return d;
+  }
+
+  adjust(card: CardInstance, delta: number, sides: readonly Side[] = SIDES) {
+    const d = this.aura(card, delta);
     if (!d) return;
     for (const sd of sides) card.mods[sd] += d;
+  }
+
+  addStatus(card: CardInstance, status: Status): boolean {
+    let st = { ...status };
+    if (st.kind === 'yeyan') {
+      // 業炎是扣點，同樣受天香、國色影響
+      st.n = -this.aura(card, -st.n);
+      if (st.n <= 0) return false;
+    }
+    const cur = card.statuses.find((x) => x.kind === st.kind);
+    if (cur) {
+      cur.n = Math.max(cur.n, st.n);
+      if (!st.until) delete cur.until;
+      else if (cur.until) cur.until = st.until;
+    } else card.statuses.push(st);
+    return true;
+  }
+
+  hasStatus(card: CardInstance, kind: StatusKind) {
+    return hasStatus(card, kind);
+  }
+
+  /** 移除到期狀態 */
+  expire(player: Player, phase: 'start' | 'end') {
+    for (const card of this.s.board) {
+      if (!card) continue;
+      card.statuses = card.statuses.filter((st) => !(st.until?.player === player && st.until.phase === phase));
+    }
+  }
+
+  /** 抵抗翻面：回傳擋下的狀態名稱，沒擋下回傳 null */
+  private protect(cell: number): string | null {
+    const card = this.s.board[cell]!;
+    if (hasStatus(card, 'jinshui')) return null;
+    const ally = adjacentCells(cell).some((n) => this.s.board[n]?.owner === card.owner);
+    if (hasStatus(card, 'jushou')) return '據守';
+    if (ally && hasStatus(card, 'mulian')) return '幕簾';
+    const use = (kind: StatusKind) => {
+      const st = card.statuses.find((x) => x.kind === kind)!;
+      if (--st.n <= 0) card.statuses = card.statuses.filter((x) => x !== st);
+    };
+    if (ally && hasStatus(card, 'muliao')) { use('muliao'); return '幕僚'; }
+    if (hasStatus(card, 'hongyan')) { use('hongyan'); return '紅顏'; }
+    return null;
   }
 
   say(card: CardInstance, skillId: string, text: string) {
@@ -137,23 +204,37 @@ class Resolver implements SkillContext {
     for (const [, h] of handlersOf(card)) fn(h, card);
   }
 
-  flip(cell: number, to: Player, by: number, combo = by === cell) {
+  flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean } = {}): boolean {
     const card = this.s.board[cell];
-    if (!card || card.owner === to) return;
+    if (!card || card.owner === to) return false;
+    if (opts.attack) {
+      const reason = this.protect(cell);
+      if (reason) {
+        this.events.push({ type: 'blocked', cell, by, reason });
+        return false;
+      }
+    }
     const prev = card.owner;
+    const chained = hasStatus(card, 'chain');
     card.owner = to;
     card.flipped++;
-    this.events.push({ type: 'flip', cell, by, combo });
+    card.statuses = card.statuses.filter((st) => st.kind === 'silence');
+    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack });
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev));
     for (const n of adjacentCells(cell)) {
       if (this.s.board[n]?.owner === prev) this.each(n, (h) => h.onAllyFlipped?.(this, n, cell, to));
     }
+    if (chained && this.s.board[cell]?.owner === to) {
+      this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
+      this.attack(cell);
+    }
+    return true;
   }
 
   /** 攻擊範圍：相鄰的敵牌；有箭矢時可穿過空格 */
   private targets(cell: number, entering: boolean): Attack[] {
     const me = this.s.board[cell]!;
-    const arrow = skillIdsOf(me).includes('1151');
+    const arrow = handlersOf(me).some(([id]) => id === '1151');
     const list: Attack[] = [];
     for (const side of SIDES) {
       let n = neighbor(cell, side);
@@ -172,7 +253,7 @@ class Resolver implements SkillContext {
 
   attack(cell: number, opts: { only?: number; entering?: boolean } = {}): number[] {
     const me = this.s.board[cell];
-    if (!me) return [];
+    if (!me || hasStatus(me, 'noattack')) return [];
     const entering = opts.entering ?? false;
     const attacker = me.owner;
     const mine = handlersOf(me).map(([, h]) => h);
@@ -195,13 +276,18 @@ class Resolver implements SkillContext {
     }
 
     // 同時翻面
-    for (const a of wins) this.flip(a.target, attacker, cell, false);
-    if (reversedBy !== null) this.flip(cell, this.s.board[reversedBy]!.owner, reversedBy, true);
-    const flipped = wins.map((a) => a.target).filter((t) => this.s.board[t]!.owner === attacker);
+    const flipped: number[] = [];
+    const sides: Side[] = [];
+    for (const a of wins) {
+      if (this.flip(a.target, attacker, cell, { attack: true })) {
+        flipped.push(a.target);
+        sides.push(a.atkSide);
+      }
+    }
+    if (reversedBy !== null) this.flip(cell, this.s.board[reversedBy]!.owner, reversedBy, { attack: true, combo: true });
 
     // 戰後：仍是自己的牌才發動
     if (this.s.board[cell]?.owner === attacker) {
-      const sides = wins.map((a) => a.atkSide);
       for (const h of mine) h.afterAttack?.(this, cell, flipped, sides, entering);
     }
     // 協同：相鄰友軍翻轉其他牌之後
@@ -235,6 +321,11 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (!card) throw new Error('手牌不存在');
 
   // 1. 回合開始
+  r.expire(p, 'start');
+  for (const c of s.board) {
+    const fire = c?.owner === p ? c.statuses.find((st) => st.kind === 'yeyan') : undefined;
+    if (fire && --fire.n <= 0) c!.statuses = c!.statuses.filter((st) => st !== fire);
+  }
   for (let cell = 0; cell < 9; cell++) {
     if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnStart?.(r, cell));
   }
@@ -249,6 +340,20 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     s.effects[p].nextCardDefects = false;
     card.owner = other(p);
     events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【結姻】影響，登場即倒戈` });
+  }
+  const fx = s.effects[p];
+  if (fx.silenceNextBy) {
+    fx.silenceNextBy = 0;
+    r.addStatus(card, { kind: 'silence', n: 1, until: { player: p, phase: 'end' } });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【禁聲】影響，本回合技能失效` });
+  }
+  if (fx.noAttackNearBy) {
+    const by = fx.noAttackNearBy;
+    fx.noAttackNearBy = 0;
+    if (adjacentCells(move.cell).some((n) => s.board[n]?.uid === by)) {
+      r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
+      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能攻擊` });
+    }
   }
 
   // 3. 其他牌的反應
@@ -273,6 +378,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   for (let cell = 0; cell < 9; cell++) {
     if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnEnd?.(r, cell));
   }
+  r.expire(p, 'end');
 
   s.turnNo++;
   s.turn = other(p);

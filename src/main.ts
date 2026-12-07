@@ -3,7 +3,7 @@ import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
 import { applyMove, baseStats, boardStat, createGame, handStat, score, SIDES } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
-import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player } from './engine/types';
+import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player, Status } from './engine/types';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
@@ -17,6 +17,19 @@ const app = document.getElementById('app')!;
 const portraitUrl = (id: string) => PORTRAITS[id] ?? `${import.meta.env.BASE_URL}portraits/${id}.png`;
 
 // ───────── 共用：卡片 HTML ─────────
+const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
+  muliao: ['僚', '幕僚：有相鄰友軍時擋一次翻面'],
+  mulian: ['簾', '幕簾：有相鄰友軍就能擋翻面'],
+  jushou: ['守', '據守：抵抗翻面'],
+  hongyan: ['紅', '紅顏：抵抗翻面'],
+  jinshui: ['水', '浸水：技能失效，抵抗翻面的狀態不能發動'],
+  yeyan: ['炎', '業炎：四邊扣點，每回合回復 1'],
+  chain: ['鎖', '連鎖：被翻面後進攻一次'],
+  silence: ['封', '技能失效'],
+  noattack: ['止', '本回合不能攻擊'],
+};
+const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${st.kind === 'yeyan' || st.kind === 'hongyan' ? `（${st.n}）` : ''}`;
+
 function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
   const def = CARD_MAP[card.defId];
   const base = compareTo ?? baseStats(card);
@@ -30,6 +43,7 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
     <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
     <div class="name">${def.name}</div>
     <div class="seal">${FACTION_NAME[def.faction]}</div>
+    ${card.statuses.length ? `<div class="statuses">${card.statuses.map((st) => `<span title="${esc(statusText(st))}">${STATUS_LABEL[st.kind][0]}</span>`).join('')}</div>` : ''}
   </div>`;
 }
 
@@ -59,7 +73,7 @@ type FactionFilter = Faction | 'all';
 let rosterOpen = chosen.length < DECK_SIZE;
 let factionFilter: FactionFilter = 'all';
 
-const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, level: 1, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {} });
+const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, level: 1, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] });
 
 /** 技能的簡短說明：類型、名稱、未實作標示與效果 */
 function skillLine(k: LevelSkill): string {
@@ -332,12 +346,18 @@ function startGame() {
 
 function describe(card: CardInstance): string {
   const def = CARD_MAP[card.defId];
-  return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）Lv${card.level}${skillsSummary(card.defId, card.level)}`;
+  const sts = card.statuses.length ? `<div>狀態：${card.statuses.map((st) => esc(statusText(st))).join('、')}</div>` : '';
+  return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）Lv${card.level}${skillsSummary(card.defId, card.level)}${sts}`;
 }
 
 function pendingNote(p: Player): string {
-  if (!state.effects[p].nextCardDefects) return '';
-  return '　<span class="warn">（你下一張卡會倒戈）</span>';
+  const fx = state.effects[p];
+  const notes = [
+    fx.nextCardDefects && '下一張卡會倒戈',
+    fx.silenceNextBy && '下一張卡技能失效',
+    fx.noAttackNearBy && '下一張卡放在魯肅旁會不能攻擊',
+  ].filter(Boolean);
+  return notes.length ? `　<span class="warn">（${notes.join('；')}）</span>` : '';
 }
 
 function handRow(p: Player): string {

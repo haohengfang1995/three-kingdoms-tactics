@@ -31,12 +31,40 @@ export interface CardInstance {
   flipped: number;
   /** 技能的個別紀錄，例如「每回合一次」是否已用、首次觸發是否已過 */
   marks: Record<string, number>;
+  /** 身上的狀態（幕僚、業炎等） */
+  statuses: Status[];
+}
+
+/**
+ * 狀態種類：
+ *   muliao  幕僚：有相鄰友軍時擋一次翻面
+ *   mulian  幕簾：有相鄰友軍就能擋翻面
+ *   jushou  據守：抵抗翻面直到到期
+ *   hongyan 紅顏：抵抗 n 次翻面
+ *   jinshui 浸水：技能失效，身上的抵抗翻面狀態不能發動（原創補案）
+ *   yeyan   業炎：四邊 -n，持有者每個回合開始回復 1 點
+ *   chain   連鎖：被翻面後嘗試進攻一次
+ *   silence 技能失效（翻面後仍保留）
+ *   noattack 不能攻擊
+ */
+export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack';
+
+export interface Status {
+  kind: StatusKind;
+  /** 層數或剩餘次數 */
+  n: number;
+  /** 到期時機：player 的下一個回合開始（start）或回合結束（end）；省略表示不會自然到期 */
+  until?: { player: Player; phase: 'start' | 'end' };
 }
 
 /** 玩家層級的待生效效果 */
 export interface PlayerEffects {
   /** 這名玩家下一張打出的牌會倒戈給對手（孫尚香【結姻】） */
   nextCardDefects: boolean;
+  /** 這名玩家下一張打出的牌技能失效到回合結束；值為施放者 uid，0 表示沒有（于禁【禁聲】） */
+  silenceNextBy: number;
+  /** 這名玩家下一張牌若放在施放者旁邊，到回合結束不能攻擊；值為施放者 uid（魯肅【締約】） */
+  noAttackNearBy: number;
 }
 
 export interface GameState {
