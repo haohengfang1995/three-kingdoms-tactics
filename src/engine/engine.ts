@@ -3,7 +3,7 @@ import { BONUS_TEXT, ENDGAME_EMPTY, factionBonus, type FactionBonus } from './fa
 import { adjacentCells, neighbor, opposite, other, SIDES } from './board';
 import { levelOf, type LevelData } from './levels';
 import { SKILLS, type Attack, type SkillContext, type SkillHandler } from './skills';
-import type { CardInstance, DeckEntry, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
+import type { CardInstance, DeckEntry, FlipCompare, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
@@ -589,7 +589,7 @@ class Resolver implements SkillContext {
     for (const [, h] of handlersOf(card)) if (this.s.board[cell] === card) fn(h, card);
   }
 
-  flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean } = {}): boolean {
+  flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean; cmp?: FlipCompare } = {}): boolean {
     const card = this.s.board[cell];
     if (!card || card.owner === to) return false;
     if (card.token) {
@@ -613,7 +613,7 @@ class Resolver implements SkillContext {
     card.owner = to;
     card.flipped++;
     card.statuses = card.statuses.filter((st) => st.kind === 'silence');
-    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to });
+    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to, ...(opts.cmp ? { cmp: opts.cmp } : {}) });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
     this.dropSourced(card.uid);
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev, by));
@@ -680,28 +680,52 @@ class Resolver implements SkillContext {
     if (!attacks.length) return [];
 
     const wins: Attack[] = [];
+    const compares = new Map<Attack, FlipCompare>();
     let reversedBy: number | null = null;
     for (const a of attacks) {
-      const theirs = handlersOf(this.s.board[a.target]!).map(([, h]) => h);
+      const targetCard = this.s.board[a.target]!;
+      const theirPairs = handlersOf(targetCard);
+      const theirs = theirPairs.map(([, h]) => h);
       if (reversedBy === null && theirs.some((h) => h.interceptAttack?.(this, a.target, a))) {
         reversedBy = a.target;
         continue;
       }
-      for (const h of mine) h.modifyAttack?.(this, a);
-      for (const h of theirs) h.modifyDefense?.(this, a);
+      // 記下哪些技能改了這次比點（給戰報說明）
+      const touched: { name: string; desc: string }[] = [];
+      const skillInfo = (card: CardInstance, id: string) => ({ name: skillName(card, id), desc: levelData(card).skills.find((k) => k.id === id)?.desc ?? '' });
+      const snap = () => `${a.atk}/${a.def}/${a.atkSide}/${a.defSide}`;
+      const track = (card: CardInstance, id: string, fn: () => void) => {
+        const s0 = snap();
+        fn();
+        if (snap() !== s0) touched.push(skillInfo(card, id));
+      };
+      for (const [id, h] of handlersOf(me)) if (h.modifyAttack) track(me, id, () => h.modifyAttack!(this, a));
+      for (const [id, h] of theirPairs) if (h.modifyDefense) track(targetCard, id, () => h.modifyDefense!(this, a));
       // 陣營加成・群開局：第一次被攻擊的群雄防守邊 +1
       const def = this.s.board[a.target]!;
       const qun = isGeneral(def) && CARD_MAP[def.defId].faction === 'qun' ? this.bonusOf(def.owner, 'qun', 'opening') : null;
       if (qun) {
         a.def += 1;
         this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 本次防守邊 +1`);
+        touched.push({ name: '群陣營加成', desc: '第一次被攻擊的群雄，該次防守邊 +1' });
       }
       const lowerWins = mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
       // 集智：持有方在場時，沒有技能的敵牌可被任意攻擊翻面
       const skillless = !theirs.length && this.s.board.some((c) => c?.owner === attacker && handlersOf(c).some(([, h]) => h.skilllessFall));
       const loses = theirs.some((h) => h.alwaysFlipped || h.losesTo?.(this, a.target, a));
       const win = skillless || loses || (lowerWins ? a.atk < a.def : a.atk > a.def);
-      if (win) wins.push(a);
+      if (win) {
+        wins.push(a);
+        const rule = skillless ? 'skillless' : loses ? 'always' : lowerWins ? 'lower' : undefined;
+        const isRule = ([, h]: [string, SkillHandler]) => (rule === 'lower' && !!h.lowerWins) || (rule === 'always' && !!(h.alwaysFlipped || h.losesTo));
+        const mineRule = handlersOf(me).find(isRule);
+        const theirRule = theirPairs.find(isRule);
+        if (mineRule) touched.push(skillInfo(me, mineRule[0]));
+        else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
+        if (rule === 'skillless') touched.push({ name: '集智', desc: '持有方在場時，沒有技能的敵牌可被任意攻擊翻面' });
+        const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
+        compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
+      }
     }
     // 雷擊：從贏得了的目標中隨機挑一名
     if (!forced && mine.some((h) => h.pickOne) && wins.length > 1) wins.splice(0, wins.length, this.pick(wins)!);
@@ -719,7 +743,7 @@ class Resolver implements SkillContext {
     const flippedCards: CardInstance[] = [];
     for (const a of wins) {
       const target = this.s.board[a.target]!;
-      if (this.flip(a.target, attacker, cell, { attack: true })) {
+      if (this.flip(a.target, attacker, cell, { attack: true, cmp: compares.get(a) })) {
         flipped.push(a.target);
         sides.push(a.atkSide);
         flippedCards.push(target);

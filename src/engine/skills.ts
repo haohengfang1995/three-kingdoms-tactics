@@ -447,8 +447,12 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     name: '點破',
     modifyAttack(ctx, a) {
       const low = weakestSide(ctx, a.target);
+      const v = ctx.stat(a.target, low);
+      if (low === a.defSide && v === a.def) return;
       a.defSide = low;
-      a.def = ctx.stat(a.target, low);
+      a.def = v;
+      const SIDE = ['上', '右', '下', '左'];
+      ctx.say(cardAt(ctx, a.from)!, '1081', `不比 ${CARD_MAP[cardAt(ctx, a.target)!.defId].name} 朝向自己的邊，改比它最低的${SIDE[low]}邊（${v}）`);
     },
   },
 

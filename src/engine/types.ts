@@ -115,6 +115,18 @@ export interface PlayerEffects {
   bonusUsed: boolean;
 }
 
+/** 一次比點翻轉的實際內容，給戰報說明原因 */
+export interface FlipCompare {
+  atkSide: Side;
+  defSide: Side;
+  atk: number;
+  def: number;
+  /** 改變了這次比點的技能（點破、持平等）與效果說明 */
+  skills: { name: string; desc: string }[];
+  /** 不是「點數大者勝」的特殊勝負：lower 較低者勝（謙遜）、always 被攻擊必翻（抖M、詐降）、skillless 集智 */
+  rule?: 'lower' | 'always' | 'skillless';
+}
+
 export interface GameState {
   board: (CardInstance | null)[];
   hands: [CardInstance[], CardInstance[]];
@@ -134,7 +146,11 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'place'; player: Player; cell: number; uid: number }
-  | { type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player }
+  | {
+      type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player;
+      /** 比點造成的翻轉：實際比較的邊與點數（經過技能修正後），以及影響這次比點的技能名稱 */
+      cmp?: FlipCompare;
+    }
   | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }

@@ -1,10 +1,10 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME, PLAYER_NPCS, SOLDIER } from './engine/cards';
-import { opposite, other, sideToward } from './engine/board';
+import { opposite, other } from './engine/board';
 import { applyMove, baseStats, boardStat, createGame, openingBonusNotes, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
-import type { CardDef, CardInstance, DeckEntry, Faction, GameEvent, GameState, Player, Stats, Status } from './engine/types';
+import type { CardDef, CardInstance, DeckEntry, Faction, FlipCompare, GameEvent, GameState, Player, Stats, Status } from './engine/types';
 import { BONUS_MIN, BONUS_TEXT, bonusTitle, DRAW_FALLBACK_TEXT, factionBonus } from './engine/factions';
 import { activeDeck, deckEntries, deckProblem, fillWithSoldiers, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
@@ -727,16 +727,10 @@ function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry
       const victim = `${whoName(loser)}的${nameAt(e.cell)}`;
       const by = cardAt(e.by);
       const attacker = by ? `${whoName(e.to)}的${nameAt(e.by)}` : whoName(e.to);
-      const sd = by && e.by !== e.cell ? sideToward(e.by, e.cell) : null;
-      if (e.combo || sd === null) {
+      if (e.combo || !e.cmp) {
         return { text: `${attacker} 以技能翻轉了 ${victim}`, who: e.to, kind: 'flip' };
       }
-      const atk = boardStat(after, e.by, sd);
-      const def = boardStat(after, e.cell, opposite(sd));
-      const cmp = atk > def
-        ? `${SIDE_LABEL[sd]} ${fmt(atk)} > ${SIDE_LABEL[opposite(sd)]} ${fmt(def)}`
-        : `${SIDE_LABEL[sd]} ${fmt(atk)} 對 ${SIDE_LABEL[opposite(sd)]} ${fmt(def)}，因技能效果翻轉`;
-      return { text: `${attacker} 翻轉了 ${victim}（${cmp}）`, who: e.to, kind: 'flip' };
+      return { text: `${attacker} 翻轉了 ${victim}（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
     }
     case 'blocked': {
       const c = cardAt(e.cell);
@@ -753,6 +747,21 @@ function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry
     case 'discard': return { text: `${whoName(e.player)}棄掉 ${e.count} 張手牌`, who: e.player, kind: 'skill' };
     case 'draw': return { text: `${whoName(e.player)}從牌庫抽了 ${e.count} 張`, who: e.player, kind: 'skill' };
   }
+}
+
+/**
+ * 比點翻轉的說明，用引擎記下的實際比較內容：
+ * 一般是「右 8 > 左 4」；技能改了比較的邊或點數時附上技能名稱（例如點破改比對方最低的邊）。
+ */
+function compareText(c: FlipCompare): string {
+  const tag = c.skills.length ? `。${c.skills.map((k) => `【${k.name}】${k.desc}`).join('；')}` : '';
+  const atk = `${SIDE_LABEL[c.atkSide]} ${fmt(c.atk)}`;
+  const facing = c.defSide === opposite(c.atkSide);
+  const def = `${facing ? '' : '對方'}${SIDE_LABEL[c.defSide]}${facing ? '' : '邊'} ${fmt(c.def)}`;
+  if (c.rule === 'lower') return `${atk} < ${def}，點數較低者勝${tag}`;
+  if (c.rule === 'always') return `被攻擊就會翻面${tag}`;
+  if (c.rule === 'skillless') return `沒有技能的牌可被任意翻面${tag}`;
+  return `${atk} > ${def}${tag}`;
 }
 
 /** 戰報面板：寬螢幕時在棋盤右側，窄螢幕時在畫面下方 */

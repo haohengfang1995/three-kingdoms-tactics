@@ -1206,3 +1206,33 @@ describe('依武將分開的補案', () => {
     expect(boardStat(s, 3, 1)).toBe(6);
   });
 });
+
+describe('戰報：翻轉記錄實際比點內容', () => {
+  const flipOf = (events: ReturnType<typeof applyMove>['events']) => events.find((e) => e.type === 'flip');
+
+  it('一般比點：記錄面對面的邊與點數，沒有技能', () => {
+    let s = createGame(['zhaoyun', ...W], ['diaochan', ...W], 1);
+    s = play(s, 0, 1);
+    const { events } = applyMove(s, { handIndex: 0, cell: 4 }); // 趙雲上 6 打貂蟬下 1
+    expect(flipOf(events)).toMatchObject({ cmp: { atkSide: 0, defSide: 2, atk: 6, def: 1, skills: [] } });
+  });
+
+  it('點破：記錄改比的最低邊，並說明技能', () => {
+    let s = createGame(['xiahoudun', ...W], ['jiangwei', ...W], 0);
+    s = play(s, 0, 4); // 夏侯惇 7/7/3/4
+    const { events } = applyMove(s, { handIndex: 0, cell: 1 }); // 姜維下 5 對夏侯惇上 7 → 改比下 3
+    const says = events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says.some((t) => t.includes('【點破】') && t.includes('下邊（3）'))).toBe(true);
+    const f = flipOf(events);
+    expect(f).toMatchObject({ cmp: { atkSide: 2, defSide: 2, atk: 5, def: 3 } });
+    expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toEqual(['點破']);
+  });
+
+  it('謙遜：記錄較低者勝的規則', () => {
+    let s = createGame(['guanyu', ...W], ['luxun', ...W], 0);
+    s = play(s, 0, 4); // 關羽上 8
+    const f = flipOf(applyMove(s, { handIndex: 0, cell: 1 }).events); // 陸遜下 6 < 8
+    expect(f).toMatchObject({ cmp: { rule: 'lower', atk: 6, def: 8 } });
+    expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toContain('謙遜');
+  });
+});
