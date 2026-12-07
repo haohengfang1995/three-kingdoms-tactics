@@ -39,6 +39,7 @@ npm run dev
 
 - [遊戲設計與對戰結算](docs/game-design.md)
 - [對戰改版計畫：以等級資料為準的技能系統](docs/battle-redesign.md)
+- [養成與關卡設計：個人檔案、關卡、金幣、升級與突破](docs/progression-design.md)
 - [武將技能缺漏及原創補案](docs/character-skill-gaps.md)
 - [《反轉三國》2.0 參考技能與點數表](docs/allskills.md)
 - [《反轉三國》2.0 參考卡池索引](docs/reference-card-stats.md)

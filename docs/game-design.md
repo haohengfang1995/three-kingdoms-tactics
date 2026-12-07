@@ -43,7 +43,7 @@
 
 ## 後續規劃
 - 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。
-- 升等系統
+- 養成與關卡：[progression-design.md](progression-design.md)（個人檔案、關卡 1-1～6-9、金幣、升級、突破、玩家對戰押金）
 - 演義關卡與關卡配置
 - 正式名稱、美術風格
 - 牌組張數、卡片稀有度與收集／養成系統
