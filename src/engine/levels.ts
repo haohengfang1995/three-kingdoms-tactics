@@ -132,7 +132,8 @@ function catalogueSkills(id: string, level: number): LevelSkill[] {
 }
 
 /**
- * 基礎點數與技能顯示取自 docs/allskills.md，同名採最低卡牌 ID。
+ * 參考點數與技能顯示取自 docs/allskills.md，同名採最低卡牌 ID。
+ * 原本缺少的 30 個等級已補點數，配置明細見 docs/character-skill-gaps.md。
  * 有自訂技能時可直接填完整清單，或以 [...catalogueSkills(id, level), { name, desc }] 擴充。
  * 未知技能只有已記錄的原創補案會換成自訂名稱。
  */
@@ -338,15 +339,15 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [4, 3, 4, 3], skills: catalogueSkills('xushu', 5) },
   ],
   guanxing: [
-    null,
-    null,
-    null,
+    { stats: [7, 4, 4, 8], skills: [] },
+    { stats: [7, 4, 4, 8], skills: [] },
+    { stats: [7, 4, 4, 8], skills: [] },
     { stats: [7, 4, 4, 8], skills: catalogueSkills('guanxing', 5) },
   ],
   zhangbao: [
-    null,
-    null,
-    null,
+    { stats: [8, 7, 4, 4], skills: [] },
+    { stats: [8, 7, 4, 4], skills: [] },
+    { stats: [8, 7, 4, 4], skills: [] },
     { stats: [8, 7, 4, 4], skills: catalogueSkills('zhangbao', 5) },
   ],
   liushan: [
@@ -508,10 +509,10 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [1, 1, 1, 1], skills: catalogueSkills('diaochan', 5) },
   ],
   huatuo: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [3, 4, 6, 5], skills: [] },
+    { stats: [4, 4, 6, 5], skills: [] },
+    { stats: [4, 5, 6, 5], skills: [] },
+    { stats: [4, 5, 6, 6], skills: [] },
   ],
   dongzhuo: [
     { stats: [3, 7, 3, 7], skills: catalogueSkills('dongzhuo', 2) },
@@ -532,16 +533,16 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [8, 3, 8, 3], skills: catalogueSkills('zhangjiao', 5) },
   ],
   yuanshu: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [5, 6, 5, 5], skills: [] },
+    { stats: [5, 6, 5, 6], skills: [] },
+    { stats: [6, 6, 5, 6], skills: [] },
+    { stats: [6, 7, 5, 6], skills: [] },
   ],
   gongsunzan: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [5, 6, 5, 4], skills: [] },
+    { stats: [5, 6, 5, 5], skills: [] },
+    { stats: [6, 6, 5, 5], skills: [] },
+    { stats: [6, 7, 5, 5], skills: [] },
   ],
   menghuo: [
     { stats: [7, 7, 2, 3], skills: catalogueSkills('menghuo', 2) },
@@ -586,22 +587,22 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 5) },
   ],
   zhangren: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [7, 8, 5, 5], skills: [] },
+    { stats: [8, 8, 5, 5], skills: [] },
+    { stats: [8, 8, 6, 5], skills: [] },
+    { stats: [8, 8, 6, 6], skills: [] },
   ],
   yuji: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [3, 4, 3, 3], skills: [] },
+    { stats: [3, 4, 4, 3], skills: [] },
+    { stats: [3, 5, 4, 3], skills: [] },
+    { stats: [3, 5, 4, 4], skills: [] },
   ],
   caiwenji: [
-    null,
-    null,
-    null,
-    null,
+    { stats: [1, 2, 1, 2], skills: [] },
+    { stats: [2, 2, 2, 2], skills: [] },
+    { stats: [2, 3, 2, 3], skills: [] },
+    { stats: [3, 3, 3, 3], skills: [] },
   ],
 };
 

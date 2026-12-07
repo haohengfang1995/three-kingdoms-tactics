@@ -3,6 +3,8 @@
 這是維護者的個人原創 side project，是一個使用 TypeScript 和 Vite 的九宮格卡牌網頁原型。專案名稱是九宮三國，詳細功能與啟動指令見 [README.md](README.md)。
 
 - 《反轉三國》在這個儲存庫中是參考作品。看到參考名稱或資料時，先閱讀 [README 的來源說明](README.md#參考資料與素材)，再判斷眼前的需求涉及哪一層。專案 UI、規則、資料模型和測試可依維護者的需求修改。
-- 實際對戰以 `src/engine/cards.ts`、`src/engine/engine.ts` 和測試為準。武將一覽以 `src/engine/levels.ts` 為準。兩者目前分開使用。
-- `docs/allskills.md` 是參考技能表，也是武將一覽讀取的 Markdown。調整標題或說明時可保留表格格式。原創補案集中在 `src/engine/level-skill-supplements.ts`，新增或修改時同步更新 [武將技能缺漏清單](docs/武將技能缺漏清單.md)。
+- 查閱或修改武將 Lv1～Lv5 的四邊屬性與技能時，以 [levels.ts](src/engine/levels.ts) 的 `levelOf(id, level)` 為主要入口。先核對指定武將和等級，再沿著該檔案引用的資料查來源。需要確認參考值、未知 ID 或原創補案時，查閱 [docs 下的文件索引](README.md#參考資料與素材)。
+- 實際對戰目前使用 `src/engine/cards.ts` 的基礎設定與 `src/engine/engine.ts` 的已實作效果。需求若只修改圖鑑，先從 `levels.ts` 和顯示呼叫點著手。若要變更實戰，檢查對戰卡牌定義、規則和測試，再驗證畫面描述是否符合實際效果。
+- [allskills.md](docs/allskills.md) 是 `levels.ts` 讀取的參考技能表，編輯時保留表格格式。原創補案集中在 `src/engine/level-skill-supplements.ts`，更新時同步記錄到 [武將技能缺漏清單](docs/character-skill-gaps.md)。
+- 專案檔名和資料夾一律使用英文。Markdown 正文與畫面顯示可使用繁體中文。
 - 程式修改後用 `npm test` 和 `npm run build` 驗證。新增對戰技能時，讓卡面說明與引擎行為互相對應。
