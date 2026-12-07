@@ -13,6 +13,11 @@ export interface CardDef {
   faction: Faction;
   /** 女性武將（離心等技能會判斷） */
   female?: boolean;
+  /**
+   * 工事（鐵蒺藜等器械）：由技能放上棋盤，佔格、有持有者、可被比點翻面換邊，
+   * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills.ts）。
+   */
+  structure?: string;
   /** Lv1 的上、右、下、左；其他等級見 levels.ts */
   stats: Stats;
 }
@@ -104,7 +109,8 @@ export type GameEvent =
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }
   | { type: 'summon'; cell: number; uid: number; name: string }
-  | { type: 'draw'; player: Player; count: number };
+  | { type: 'draw'; player: Player; count: number }
+  | { type: 'move'; from: number; to: number; uid: number };
 
 export interface Move {
   handIndex: number;

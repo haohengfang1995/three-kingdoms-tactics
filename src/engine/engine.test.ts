@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, DECK_SIZE, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
 import { chooseMove } from './ai';
-import { CARDS } from './cards';
+import { CARDS, CARD_MAP } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
 import { SKILLS, isImplemented } from './skills';
 import type { GameState, Player } from './types';
@@ -35,7 +35,8 @@ describe('資料', () => {
     const known = new Set<string>();
     for (const c of CARDS)
       for (let l = 1; l <= MAX_LEVEL; l++) for (const k of levelOf(c.id, l)?.skills ?? []) if (k.id) known.add(k.id);
-    expect(Object.keys(SKILLS).filter((id) => !known.has(id))).toEqual([]);
+    // 非數字的 ID 是工事自帶的效果（例如鐵蒺藜），不在等級資料中
+    expect(Object.keys(SKILLS).filter((id) => /^\d+$/.test(id) && !known.has(id))).toEqual([]);
   });
 
   it('輸出 Lv1 技能覆蓋率', () => {
@@ -493,6 +494,48 @@ describe('牌組、牌庫與暗牌', () => {
   });
 });
 
+describe('工事與巧變', () => {
+  it('善工：周圍沒有敵人時，隨機空格出現鐵蒺藜；工事不計分', () => {
+    let s = createGame(['huangyueying', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    const at = s.board.findIndex((c) => c?.defId === 'tiejili');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(owner(s, at)).toBe(0);
+    expect(score(s, 0)).toBe(1 + s.hands[0].length);
+  });
+
+  it('鐵蒺藜：相鄰進場的敵牌朝向它的邊 -1，被比點翻面時換邊', () => {
+    let s = createGame(W.concat('zhaoyun'), ['zhaoyun', ...W], 1);
+    s.board[4] = makeCard('tiejili', 0);
+    s = play(s, 0, 1); // 趙雲下 6 → 5，仍大於 2
+    expect(boardStat(s, 1, 2)).toBe(5);
+    expect(owner(s, 4)).toBe(1);
+  });
+
+  it('當先：清除敵方所有工事', () => {
+    let s = createGame(W.concat('zhaoyun'), ['liaohua', ...W], 1);
+    s.board[0] = makeCard('tiejili', 0);
+    s = play(s, 0, 8);
+    expect(s.board[0]).toBeNull();
+  });
+
+  it('巧變：有單位進場到旁邊時，移到能翻牌的空位重新入場', () => {
+    let s = createGame(['zhanghe', ...W], ['diaochan', ...W], 0);
+    s = play(s, 0, 0); // 張郃 5/6/5/6
+    s = play(s, 0, 1); // 貂蟬進場 → 張郃移到 2 號格，左 6 > 1
+    expect(s.board[0]).toBeNull();
+    expect(s.board[2]!.defId).toBe('zhanghe');
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('巧變：移過去也翻不到牌時不移動', () => {
+    let s = createGame(['zhanghe', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 趙雲 6/6/6/6，張郃贏不了
+    expect(s.board[0]!.defId).toBe('zhanghe');
+  });
+});
+
 describe('整局', () => {
   const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
   const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
@@ -501,7 +544,7 @@ describe('整局', () => {
   function finish(s: GameState, level: 'easy' | 'normal') {
     for (let i = 0; i < 30 && !s.finished; i++) s = applyMove(s, chooseMove(s, level)).state;
     expect(s.finished).toBe(true);
-    const cards = s.board.filter(Boolean).length + s.hands[0].length + s.hands[1].length;
+    const cards = s.board.filter((c) => c && !CARD_MAP[c.defId].structure).length + s.hands[0].length + s.hands[1].length;
     expect(score(s, 0) + score(s, 1)).toBe(cards);
     return s;
   }

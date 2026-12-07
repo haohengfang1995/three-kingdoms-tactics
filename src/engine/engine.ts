@@ -37,7 +37,10 @@ function levelData(card: CardInstance): LevelData {
   const key = `${card.defId}:${card.level}`;
   let data = levelCache.get(key);
   if (!data) {
-    data = levelOf(card.defId, card.level) ?? levelOf(card.defId, 1)!;
+    const def = CARD_MAP[card.defId];
+    data = def.structure
+      ? { stats: def.stats, skills: [{ id: def.structure, name: def.name, desc: '' }] }
+      : levelOf(card.defId, card.level) ?? levelOf(card.defId, 1)!;
     levelCache.set(key, data);
   }
   return data;
@@ -319,6 +322,21 @@ class Resolver implements SkillContext {
     return count;
   }
 
+  /** 把場上的牌移到空格並重新入場：登場技能與登場比點。回傳翻轉的格子 */
+  reenter(from: number, to: number): number[] {
+    const card = this.s.board[from];
+    if (!card || this.s.board[to]) return [];
+    this.s.board[from] = null;
+    this.s.board[to] = card;
+    card.placedAt = this.s.turnNo;
+    this.events.push({ type: 'move', from, to, uid: card.uid });
+    let skip = false;
+    this.each(to, (h) => {
+      if (h.onEnter?.(this, to) === 'skipAttack') skip = true;
+    });
+    return skip ? [] : this.attack(to, { entering: true });
+  }
+
   returnToHand(cell: number, player: Player) {
     const card = this.s.board[cell];
     if (!card) return;
@@ -336,7 +354,8 @@ class Resolver implements SkillContext {
   each(cell: number, fn: (h: SkillHandler, card: CardInstance) => void) {
     const card = this.s.board[cell];
     if (!card) return;
-    for (const [, h] of handlersOf(card)) fn(h, card);
+    // 技能可能讓這張牌離場、移動或換將；之後的技能就不再對這格發動
+    for (const [, h] of handlersOf(card)) if (this.s.board[cell] === card) fn(h, card);
   }
 
   flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean } = {}): boolean {
@@ -402,7 +421,7 @@ class Resolver implements SkillContext {
    */
   attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player } = {}): number[] {
     const me = this.s.board[cell];
-    if (!me || hasStatus(me, 'noattack')) return [];
+    if (!me || hasStatus(me, 'noattack') || CARD_MAP[me.defId].structure) return [];
     const entering = opts.entering ?? false;
     const forced = opts.forcedTo !== undefined;
     const attacker = forced ? opts.forcedTo! : me.owner;
@@ -555,7 +574,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   return { state: s, events };
 }
 
-/** 分數 = 場上自己的卡 + 手上剩下的卡 */
+/** 分數 = 場上自己的牌（不含工事）+ 手上剩下的牌 */
 export function score(s: GameState, p: Player): number {
-  return s.board.filter((c) => c && c.owner === p).length + s.hands[p].length;
+  return s.board.filter((c) => c && c.owner === p && !CARD_MAP[c.defId].structure).length + s.hands[p].length;
 }

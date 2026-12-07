@@ -103,7 +103,13 @@ const allCards = [...STARTER_CARDS, ...ADDITIONAL_CARDS];
 export const CARDS = (['wei', 'shu', 'wu', 'qun'] as const)
   .flatMap((faction) => allCards.filter((card) => card.faction === faction));
 
-export const CARD_MAP: Record<string, CardDef> = Object.fromEntries(CARDS.map((c) => [c.id, c]));
+/** 工事：只能由技能放上棋盤，不在可選武將中。faction 只是佔位，畫面會改標「械」 */
+export const STRUCTURES: CardDef[] = [
+  // 鐵蒺藜（原創補案）：四邊 2；敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1
+  { id: 'tiejili', name: '鐵蒺藜', faction: 'qun', stats: [2, 2, 2, 2], structure: 'tiejili' },
+];
+
+export const CARD_MAP: Record<string, CardDef> = Object.fromEntries([...CARDS, ...STRUCTURES].map((c) => [c.id, c]));
 
 export const FACTION_NAME: Record<Faction, string> = { wei: '魏', shu: '蜀', wu: '吳', qun: '群' };
 

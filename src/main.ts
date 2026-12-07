@@ -38,11 +38,11 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
     const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
     return `<span class="v v${sd} ${cls}">${values[sd] === 10 ? 'A' : values[sd]}</span>`;
   }).join('');
-  return `<div class="card owner-${card.owner} fac-${def.faction} ${extraClass}" data-uid="${card.uid}">
+  return `<div class="card owner-${card.owner} ${def.structure ? 'structure' : `fac-${def.faction}`} ${extraClass}" data-uid="${card.uid}">
     ${v}
     <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
     <div class="name">${def.name}${card.token ? '（分身）' : ''}</div>
-    <div class="seal">${FACTION_NAME[def.faction]}</div>
+    <div class="seal">${def.structure ? '械' : FACTION_NAME[def.faction]}</div>
     ${card.statuses.length ? `<div class="statuses">${card.statuses.map((st) => `<span title="${esc(statusText(st))}">${STATUS_LABEL[st.kind][0]}</span>`).join('')}</div>` : ''}
   </div>`;
 }
@@ -62,7 +62,7 @@ function localSet(k: string, v: string) {
 function loadDeck(): string[] {
   try {
     const d = JSON.parse(localGet('deck') || '[]');
-    if (Array.isArray(d) && d.every((id) => CARD_MAP[id])) return d.slice(0, DECK_SIZE);
+    if (Array.isArray(d) && d.every((id) => CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
   } catch { /* ignore */ }
   return [];
 }
@@ -344,9 +344,14 @@ function startGame() {
   if (state.turn === AI) aiTurn();
 }
 
+const STRUCTURE_DESC: Record<string, string> = {
+  tiejili: '敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1。不會主動比點。',
+};
+
 function describe(card: CardInstance): string {
   const def = CARD_MAP[card.defId];
   const sts = card.statuses.length ? `<div>狀態：${card.statuses.map((st) => esc(statusText(st))).join('、')}</div>` : '';
+  if (def.structure) return `<b>${def.name}</b>（工事，不計分）<div>${esc(STRUCTURE_DESC[def.structure] ?? '')}</div>${sts}`;
   return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）Lv${card.level}${skillsSummary(card.defId, card.level)}${sts}`;
 }
 
@@ -468,6 +473,7 @@ function eventText(e: GameEvent, before: GameState, after: GameState): string | 
     case 'skill': return e.text;
     case 'leave': return `${e.name} 離場`;
     case 'summon': return `召喚了 ${e.name}`;
+    case 'move': return `${nameAt(e.to)} 從 ${e.from + 1} 號格移到 ${e.to + 1} 號格`;
     case 'draw': return `${e.player === HUMAN ? '你' : '電腦'}從牌庫抽了 ${e.count} 張`;
   }
 }

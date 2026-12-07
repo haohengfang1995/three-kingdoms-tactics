@@ -84,6 +84,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fac-shu .seal { background: var(--shu); }
 .fac-wu .seal { background: var(--wu); }
 .fac-qun .seal { background: var(--qun); }
+.structure .seal { background: #6b6152; }
+.card.structure { filter: saturate(0.6); }
 
 .card .v {
   position: absolute; min-width: 22cqw; text-align: center;

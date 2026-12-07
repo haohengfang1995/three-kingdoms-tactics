@@ -54,6 +54,8 @@ export interface SkillContext {
   transform(card: CardInstance, defId: string, level: number): void;
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
+  /** 把場上的牌移到空格並重新入場（登場技能與登場比點）。回傳翻轉的格子 */
+  reenter(from: number, to: number): number[];
   /** 把場上的牌收回某玩家手中（重設增減與狀態） */
   returnToHand(cell: number, player: Player): void;
   /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo。回傳被翻轉的格子 */
@@ -203,6 +205,70 @@ const isQun = (card: CardInstance) => CARD_MAP[card.defId].faction === 'qun';
 // ───────── 技能 ─────────
 
 export const SKILLS: Record<string, SkillHandler> = {
+
+  // ── 第 5 批：工事與自動選擇 ──
+
+  // 鐵蒺藜（工事，原創補案）：敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1
+  tiejili: {
+    name: '鐵蒺藜',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      const side = sideToward(entered, cell);
+      if (t.owner === me.owner || side === null) return;
+      ctx.adjust(t, -1, [side]);
+      ctx.say(me, 'tiejili', `${CARD_MAP[t.defId].name} 朝向它的邊 -1`);
+    },
+  },
+
+  // 善工：己方回合收尾時若周圍沒敵人，隨機空格出現鐵蒺藜
+  '1087': {
+    name: '善工',
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ownersAround(ctx, cell, other(me.owner)).length) return;
+      const at = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (at === undefined) return;
+      ctx.say(me, '1087', '空格出現鐵蒺藜');
+      ctx.summon(at, 'tiejili', me.owner, 1, false);
+    },
+  },
+
+  // 當先：登場清除敵方所有工事
+  '1246': {
+    name: '當先',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const targets = ctx.s.board.flatMap((c, i) => (c && c.owner !== me.owner && CARD_MAP[c.defId].structure ? [i] : []));
+      if (!targets.length) return;
+      ctx.say(me, '1246', `清除 ${targets.length} 個敵方工事`);
+      for (const t of targets) ctx.leave(t);
+    },
+  },
+
+  // 巧變：若非本回合剛入場，有其他單位登場到旁邊時，可移到它旁邊的空位重新入場。
+  // 自動選擇：只在移過去至少能贏一場比點時移動，挑能贏最多的空位，平手選編號小的格子。
+  '1180': {
+    name: '巧變',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo || sideToward(cell, entered) === null) return;
+      let best = -1, bestWins = 0;
+      for (const to of adjacentCells(entered)) {
+        if (cardAt(ctx, to)) continue;
+        const wins = SIDES.filter((sd) => {
+          const n = neighbor(to, sd);
+          if (n === null || n === cell) return false;
+          const t = cardAt(ctx, n);
+          return !!t && t.owner !== me.owner && ctx.stat(cell, sd) > ctx.stat(n, ((sd + 2) % 4) as Side);
+        }).length;
+        if (wins > bestWins) { best = to; bestWins = wins; }
+      }
+      if (best < 0) return;
+      ctx.say(me, '1180', '移到新進場單位旁重新入場');
+      return ctx.reenter(cell, best).includes(entered);
+    },
+  },
 
   // ── 第 4 批：牌庫與抽牌、暗牌 ──
 
