@@ -113,7 +113,13 @@ export const STRUCTURES: CardDef[] = [
   { id: 'daoche', name: '刀車', faction: 'qun', stats: [3, 3, 3, 3], structure: 'daoche' },
 ];
 
-export const CARD_MAP: Record<string, CardDef> = Object.fromEntries([...CARDS, ...STRUCTURES].map((c) => [c.id, c]));
+/** NPC 武將：牌組湊不滿 8 張時用來補位，可放多張 */
+export const JIANU = 'jianu';
+export const NPC_CARDS: CardDef[] = [
+  { id: JIANU, name: '家奴', faction: 'none', stats: [2, 2, 2, 2], npc: true },
+];
 
-export const FACTION_NAME: Record<Faction, string> = { wei: '魏', shu: '蜀', wu: '吳', qun: '群' };
+export const CARD_MAP: Record<string, CardDef> = Object.fromEntries([...CARDS, ...STRUCTURES, ...NPC_CARDS].map((c) => [c.id, c]));
+
+export const FACTION_NAME: Record<Faction, string> = { wei: '魏', shu: '蜀', wu: '吳', qun: '群', none: '中' };
 

@@ -1,9 +1,10 @@
 import './style.css';
-import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
+import { CARDS, CARD_MAP, FACTION_NAME, JIANU, NPC_CARDS } from './engine/cards';
 import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
-import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player, Status } from './engine/types';
+import type { CardDef, CardInstance, DeckEntry, Faction, GameEvent, GameState, Player, Stats, Status } from './engine/types';
+import { activeDeck, deckEntries, deckProblem, fillWithJianu, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
@@ -46,15 +47,68 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
     <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
     <div class="name">${def.name}${card.token ? '（分身）' : ''}</div>
     <div class="seal">${def.structure ? '械' : FACTION_NAME[def.faction]}</div>
+    ${card.level > 1 ? `<div class="lv-badge">Lv${card.level}</div>` : ''}
     ${card.statuses.length ? `<div class="statuses">${card.statuses.map((st) => `<span title="${esc(statusText(st))}">${STATUS_LABEL[st.kind][0]}</span>`).join('')}</div>` : ''}
   </div>`;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+// ───────── 個人檔案與模式 ─────────
+/**
+ * practice：練習模式，只能用自己擁有的武將與家奴，沒有獎勵。
+ * dev：開發者模式（只在 npm run dev 時出現），可用全部武將並自由設定等級，方便測試高等級技能。
+ */
+type Mode = 'practice' | 'dev';
+const DEV = import.meta.env.DEV;
+const store = new LocalProfileStore();
+let profile = store.load();
+let mode: Mode = DEV && localGet('mode') === 'dev' ? 'dev' : 'practice';
+let devLevels: Record<string, number> = loadJson('devLevels', {});
+
 // ───────── 選牌畫面 ─────────
 let chosen: string[] = loadDeck();
 let difficulty: Difficulty = (localGet('difficulty') as Difficulty) || 'normal';
+
+function loadJson<T>(k: string, fallback: T): T {
+  try {
+    return (JSON.parse(localGet(k) ?? 'null') as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** 這名武將在目前模式下的等級與突破調整 */
+function levelFor(id: string): number {
+  if (CARD_MAP[id]?.npc) return 1;
+  return mode === 'dev' ? devLevels[id] ?? 1 : profile.collection[id]?.level ?? 1;
+}
+function tuneFor(id: string): Stats | undefined {
+  return mode === 'practice' ? profile.collection[id]?.tune : undefined;
+}
+/** 列表中可選的武將：練習模式只有擁有的 */
+const rosterCards = () => (mode === 'dev' ? CARDS : CARDS.filter((c) => profile.collection[c.id]));
+
+function saveDeck() {
+  if (mode === 'dev') {
+    localSet('devDeck', JSON.stringify(chosen));
+    return;
+  }
+  activeDeck(profile).cards = [...chosen];
+  store.save(profile);
+}
+
+function battleDeck(): DeckEntry[] {
+  return mode === 'dev'
+    ? chosen.map((id) => (id === JIANU ? id : { id, level: levelFor(id) }))
+    : deckEntries(profile, chosen);
+}
+
+function switchMode(m: Mode) {
+  mode = m;
+  localSet('mode', m);
+  chosen = loadDeck();
+}
 
 function localGet(k: string): string | null {
   try { return localStorage.getItem(k); } catch { return null; }
@@ -63,10 +117,9 @@ function localSet(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* ignore */ }
 }
 function loadDeck(): string[] {
-  try {
-    const d = JSON.parse(localGet('deck') || '[]');
-    if (Array.isArray(d) && d.every((id) => CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
-  } catch { /* ignore */ }
+  if (mode === 'practice') return [...activeDeck(profile).cards];
+  const d = loadJson<unknown>('devDeck', []);
+  if (Array.isArray(d) && d.every((id) => id === JIANU || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
   return [];
 }
 /** 電腦的陣容隨機抽 8 名，不重複 */
@@ -76,7 +129,13 @@ type FactionFilter = Faction | 'all';
 let rosterOpen = chosen.length < DECK_SIZE;
 let factionFilter: FactionFilter = 'all';
 
-const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, level: 1, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] });
+/** 畫面用的假卡：帶上目前模式下的等級與突破調整 */
+function fakeCard(id: string, level = levelFor(id)): CardInstance {
+  const card: CardInstance = { uid: 0, defId: id, level, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
+  const tune = tuneFor(id);
+  if (tune?.some((v) => v)) card.tune = tune;
+  return card;
+}
 
 /** 技能的簡短說明：類型、名稱、未實作標示與效果 */
 function skillLine(k: LevelSkill): string {
@@ -91,17 +150,21 @@ function skillsSummary(id: string, level = 1): string {
 const SIDE_LABEL = ['上', '右', '下', '左'];
 
 function rosterRow(def: CardDef): string {
-  const on = chosen.includes(def.id);
+  const npc = !!def.npc;
+  const on = !npc && chosen.includes(def.id);
   const full = !on && chosen.length >= DECK_SIZE;
-  const stats = def.stats.map((v, i) => `<span>${SIDE_LABEL[i]}<b>${v === 10 ? 'A' : v}</b></span>`).join('');
-  const total = def.stats.reduce((x, y) => x + y, 0);
+  const card = fakeCard(def.id);
+  const shown = baseStats(card);
+  const stats = shown.map((v, i) => `<span>${SIDE_LABEL[i]}<b>${v === 10 ? 'A' : v}</b></span>`).join('');
+  const total = shown.reduce((x, y) => x + y, 0);
+  const count = npc ? chosen.filter((x) => x === def.id).length : 0;
   return `<div class="pick ${on ? 'on' : ''}">
-    <button class="pick-open" data-open="${def.id}" aria-label="查看 ${def.name} 詳情">
-      ${cardHtml(fakeCard(def.id), def.stats)}
+    <button class="pick-open" ${npc ? '' : `data-open="${def.id}"`} aria-label="查看 ${def.name} 詳情">
+      ${cardHtml(card, shown)}
       <div class="pick-text">
-        <div class="pick-head"><b class="pick-name">${def.name}</b><span class="fac fac-${def.faction}">${FACTION_NAME[def.faction]}</span><span class="pick-more">詳情 ›</span></div>
+        <div class="pick-head"><b class="pick-name">${def.name}</b><span class="fac fac-${def.faction}">${FACTION_NAME[def.faction]}</span>${npc ? '' : `<span class="lv-tag">Lv${card.level}</span><span class="pick-more">詳情 ›</span>`}</div>
         <div class="pick-stats">${stats}<span class="sum">總和 ${total}</span></div>
-        ${skillsSummary(def.id)}
+        ${npc ? `<div class="muted">補位用的 NPC，沒有技能，可放多張${count ? `（已放 ${count} 張）` : ''}</div>` : skillsSummary(def.id, card.level)}
       </div>
     </button>
     <button class="pick-add ${on ? 'on' : ''}" data-id="${def.id}" ${full ? 'disabled' : ''} aria-pressed="${on}" title="${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}">${on ? '✓' : '＋'}</button>
@@ -181,7 +244,8 @@ function detailHtml(id: string): string {
         <thead><tr><th></th><th>上</th><th>右</th><th>下</th><th>左</th><th>總和</th><th>技能</th></tr></thead>
         <tbody>${table}</tbody>
       </table></div>
-      <p class="battle-note">對戰目前一律使用 Lv1。</p>
+      <p class="battle-note">${mode === 'dev' ? `開發者模式：對戰使用 Lv${levelFor(id)}。` : `你的${def.name}目前是 Lv${levelFor(id)}，對戰使用這個等級。`}</p>
+      ${mode === 'dev' ? `<button class="ghost detail-pick" id="detail-setlv" ${levelFor(id) === lv ? 'disabled' : ''}>對戰改用 Lv${lv}</button>` : ''}
       <button class="primary detail-pick" id="detail-pick" data-id="${id}" ${full ? 'disabled' : ''}>${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}</button>
     </div>
   </div>`;
@@ -201,21 +265,31 @@ window.addEventListener('keydown', (e) => {
 });
 
 function toggleChosen(id: string) {
-  if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
+  // 家奴每按一次就多放一張；其他武將切換加入或移出
+  if (id !== JIANU && chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
   else if (chosen.length < DECK_SIZE) chosen = [...chosen, id];
   else return;
-  localSet('deck', JSON.stringify(chosen));
+  saveDeck();
 }
 
 function renderMenu() {
   const slots = Array.from({ length: DECK_SIZE }, (_, i) => {
     const id = chosen[i];
     if (!id) return `<div class="deck-slot empty">${i + 1}</div>`;
-    return `<button class="deck-slot" data-remove="${id}" title="移除 ${CARD_MAP[id].name}">${cardHtml(fakeCard(id), CARD_MAP[id].stats)}<span class="x">×</span></button>`;
+    const card = fakeCard(id);
+    return `<button class="deck-slot" data-remove-index="${i}" title="移除 ${CARD_MAP[id].name}">${cardHtml(card, baseStats(card))}<span class="x">×</span></button>`;
   }).join('');
 
   const filters: [FactionFilter, string][] = [['all', '全部'], ['wei', '魏'], ['shu', '蜀'], ['wu', '吳'], ['qun', '群']];
-  const list = CARDS.filter((d) => factionFilter === 'all' || d.faction === factionFilter).map(rosterRow).join('');
+  const owned = rosterCards();
+  const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...NPC_CARDS].map(rosterRow).join('');
+  const problem = chosen.length < DECK_SIZE ? `還差 ${DECK_SIZE - chosen.length} 名` : mode === 'practice' ? deckProblem(profile, chosen) : null;
+  const modeTabs = DEV
+    ? `<div class="seg mode-tabs">${(['practice', 'dev'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${m === 'practice' ? '練習' : '開發者'}</button>`).join('')}</div>`
+    : '';
+  const info = mode === 'practice'
+    ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}</p>`
+    : '<p class="profile-bar">開發者模式：可用全部武將，在武將詳情中設定對戰等級。</p>';
 
   app.innerHTML = `
     <div class="menu">
@@ -223,19 +297,21 @@ function renderMenu() {
         <h1>九宮三國</h1>
         <p class="sub">暫定名稱 · 原型 v0.2</p>
       </header>
+      ${modeTabs}
+      ${info}
       <section class="rules">
-        <p>每人帶 8 名武將，開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
+        <p>每人帶 8 名武將（不足時可放「家奴」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
       </section>
       <div class="toolbar">
         <div class="seg">
           ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
         </div>
       </div>
-      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}</p>
+      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-jianu">以家奴補滿</button>' : ''}</p>
       <div class="deck">${slots}</div>
       <div class="roster ${rosterOpen ? 'open' : ''}">
         <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
-          <span>武將一覽 <small>（${CARDS.length} 名）</small></span><span class="caret">▾</span>
+          <span>${mode === 'practice' ? '我的武將' : '武將一覽'} <small>（${owned.length} 名）</small></span><span class="caret">▾</span>
         </button>
         ${rosterOpen ? `
         <div class="roster-panel">
@@ -245,7 +321,7 @@ function renderMenu() {
       </div>
       ${detailId ? detailHtml(detailId) : ''}
       <div class="start-bar">
-        <button class="primary" id="start" ${chosen.length === DECK_SIZE ? '' : 'disabled'}>${chosen.length === DECK_SIZE ? '出陣' : `還差 ${DECK_SIZE - chosen.length} 名`}</button>
+        <button class="primary" id="start" ${problem ? 'disabled' : ''}>${problem ?? '出陣'}</button>
       </div>
     </div>`;
 
@@ -264,15 +340,26 @@ function renderMenu() {
   app.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) =>
     b.addEventListener('click', () => {
       detailId = b.dataset.open!;
-      detailLevel = 1;
+      detailLevel = levelFor(detailId);
       rerender();
     }),
   );
-  if (detailId) bindDetail(rerender);
-  app.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((b) =>
+  app.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {
-      chosen = chosen.filter((x) => x !== b.dataset.remove);
-      localSet('deck', JSON.stringify(chosen));
+      switchMode(b.dataset.mode as Mode);
+      rerender();
+    }),
+  );
+  app.querySelector('#fill-jianu')?.addEventListener('click', () => {
+    chosen = fillWithJianu(chosen);
+    saveDeck();
+    rerender();
+  });
+  if (detailId) bindDetail(rerender);
+  app.querySelectorAll<HTMLButtonElement>('[data-remove-index]').forEach((b) =>
+    b.addEventListener('click', () => {
+      chosen = chosen.filter((_, i) => i !== Number(b.dataset.removeIndex));
+      saveDeck();
       rerender();
     }),
   );
@@ -294,7 +381,7 @@ function renderMenu() {
     rerender();
   });
   app.querySelector('#start')!.addEventListener('click', () => {
-    localSet('deck', JSON.stringify(chosen));
+    saveDeck();
     startGame();
   });
 }
@@ -309,6 +396,11 @@ function bindDetail(rerender: () => void) {
   overlay.querySelectorAll<HTMLElement>('[data-lv]').forEach((el) =>
     el.addEventListener('click', () => setDetailLevel(Number(el.dataset.lv))),
   );
+  app.querySelector('#detail-setlv')?.addEventListener('click', () => {
+    devLevels = { ...devLevels, [detailId!]: detailLevel };
+    localSet('devLevels', JSON.stringify(devLevels));
+    rerender();
+  });
   app.querySelector('#detail-pick')!.addEventListener('click', () => {
     toggleChosen(detailId!);
     rerender();
@@ -337,7 +429,7 @@ let aiPreview: number | null = null;
 
 function startGame() {
   const first = (Math.random() < 0.5 ? 0 : 1) as Player;
-  state = createGame(chosen, randomDeck(), first);
+  state = createGame(battleDeck(), randomDeck(), first);
   selected = null;
   busy = false;
   logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。'];

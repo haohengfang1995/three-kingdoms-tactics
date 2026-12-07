@@ -1,7 +1,8 @@
 /** 方向：0=上 1=右 2=下 3=左 */
 export type Side = 0 | 1 | 2 | 3;
 export type Player = 0 | 1;
-export type Faction = 'wei' | 'shu' | 'wu' | 'qun';
+/** none：不屬於任何陣營（家奴） */
+export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'none';
 export type Stats = [number, number, number, number];
 
 /** 技能類型，用於畫面顯示與文件分類 */
@@ -18,15 +19,22 @@ export interface CardDef {
    * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills.ts）。
    */
   structure?: string;
+  /** NPC 武將（家奴）：沒有技能、不能升級或突破，牌組可放多張，不在收藏中 */
+  npc?: boolean;
   /** Lv1 的上、右、下、左；其他等級見 levels.ts */
   stats: Stats;
 }
+
+/** 牌組中的一張：只寫 id 時為 Lv1、沒有突破調整 */
+export type DeckEntry = string | { id: string; level?: number; tune?: Stats };
 
 export interface CardInstance {
   uid: number;
   defId: string;
   /** 等級 1–5，決定點數與技能（levelOf） */
   level: number;
+  /** 突破的四邊調整量（上、右、下、左），加在等級基礎值上 */
+  tune?: Stats;
   owner: Player;
   /** 牌組原本的持有者 */
   origin: Player;

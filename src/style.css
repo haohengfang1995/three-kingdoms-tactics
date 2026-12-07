@@ -84,6 +84,17 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fac-shu .seal { background: var(--shu); }
 .fac-wu .seal { background: var(--wu); }
 .fac-qun .seal { background: var(--qun); }
+.fac-none .seal { background: #6f6a60; }
+.fac.fac-none { background: #6f6a60; }
+.card .lv-badge {
+  position: absolute; bottom: 5%; left: 6%; z-index: 2;
+  padding: 0 3cqw; border-radius: 3cqw; background: rgba(0, 0, 0, 0.7); color: #ffe9a8;
+  font-weight: 800; font-size: 10cqw;
+}
+.lv-tag { margin-left: 4px; padding: 0 5px; border-radius: 3px; background: #3c3428; color: #ffe9a8; font-size: 0.7rem; font-weight: 800; }
+.mode-tabs { margin-bottom: 6px; }
+.profile-bar { margin: 4px 0 8px; font-size: 0.85rem; opacity: 0.9; }
+#fill-jianu { margin-left: 8px; }
 .structure .seal { background: #6b6152; }
 .card.structure { filter: saturate(0.6); }
 

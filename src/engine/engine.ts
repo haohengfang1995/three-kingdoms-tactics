@@ -2,7 +2,7 @@ import { CARD_MAP } from './cards';
 import { adjacentCells, neighbor, opposite, other, SIDES } from './board';
 import { levelOf, type LevelData } from './levels';
 import { SKILLS, type Attack, type SkillContext, type SkillHandler } from './skills';
-import type { CardInstance, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
+import type { CardInstance, DeckEntry, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
@@ -40,7 +40,9 @@ function levelData(card: CardInstance): LevelData {
     const def = CARD_MAP[card.defId];
     data = def.structure
       ? { stats: def.stats, skills: [{ id: def.structure, name: def.name, desc: '' }] }
-      : levelOf(card.defId, card.level) ?? levelOf(card.defId, 1)!;
+      : def.npc
+        ? { stats: def.stats, skills: [] }
+        : levelOf(card.defId, card.level) ?? levelOf(card.defId, 1)!;
     levelCache.set(key, data);
   }
   return data;
@@ -74,16 +76,19 @@ function skillName(card: CardInstance, id: string): string {
   return name.replace(/（ID \d+）$/, '');
 }
 
-/** 這張牌在目前等級、未經技能增減的四邊點數 */
+/** 這張牌在目前等級、未經技能增減的四邊點數（含突破調整） */
 export function baseStats(card: CardInstance): Stats {
-  return levelData(card).stats;
+  const stats = levelData(card).stats;
+  return card.tune ? (stats.map((v, i) => v + card.tune![i]) as Stats) : stats;
 }
 
 // ───────── 建立對局 ─────────
 
 let uidSeq = 1;
-export function makeCard(defId: string, owner: Player, level = 1): CardInstance {
-  return { uid: uidSeq++, defId, level, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
+export function makeCard(defId: string, owner: Player, level = 1, tune?: Stats): CardInstance {
+  const card: CardInstance = { uid: uidSeq++, defId, level, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
+  if (tune && tune.some((v) => v)) card.tune = [...tune] as Stats;
+  return card;
 }
 
 const noEffects = (): PlayerEffects => ({ nextCardDefects: false, silenceNextBy: 0, silenceNextForever: false, noAttackNearBy: 0, nextCardBonus: 0, lastPlayedUid: 0, lostAt: 0, noAttackNextBy: 0, tauntBy: 0, extraTurn: false });
@@ -112,20 +117,24 @@ export const HAND_LIMIT = 5;
 /**
  * 建立對局。牌組超過 5 張時洗牌後發 5 張，其餘進牌庫；5 張以下全部當手牌並保留順序。
  */
-export function createGame(deck0: string[], deck1: string[], first: Player, seed = Math.floor(Math.random() * 2 ** 31)): GameState {
+export function createGame(deck0: DeckEntry[], deck1: DeckEntry[], first: Player, seed = Math.floor(Math.random() * 2 ** 31)): GameState {
+  const entry = (e: DeckEntry) => (typeof e === 'string' ? { id: e } : e);
   const s: GameState = {
     rng: seed,
     board: Array(9).fill(null),
     hands: [[], []],
     piles: [[], []],
-    decklists: [[...deck0], [...deck1]],
+    decklists: [deck0.map((e) => entry(e).id), deck1.map((e) => entry(e).id)],
     turn: first,
     turnNo: 0,
     effects: [noEffects(), noEffects()],
     finished: false,
   };
   ([deck0, deck1] as const).forEach((deck, p) => {
-    const cards = deck.map((id) => makeCard(id, p as Player));
+    const cards = deck.map((e) => {
+      const { id, level, tune } = entry(e);
+      return makeCard(id, p as Player, level ?? 1, tune);
+    });
     if (cards.length > HAND_SIZE) {
       for (let i = cards.length - 1; i > 0; i--) {
         const j = Math.floor(nextRandom(s) * (i + 1));
@@ -388,6 +397,7 @@ class Resolver implements SkillContext {
 
   transform(card: CardInstance, defId: string, level: number) {
     resetCard(card);
+    delete card.tune;
     card.defId = defId;
     card.level = level;
     card.placedAt = this.s.turnNo;

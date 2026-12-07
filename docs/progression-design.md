@@ -95,7 +95,10 @@ interface PlayerProfile {
 
 ## 分批實作
 
-- [ ] A. 個人檔案與收藏：本機存檔與格式版本、起始武將、家奴、牌組只能用擁有的卡、對戰套用等級與突破調整、練習模式、開發者模式
+程式位置：個人檔案在 [profile.ts](../src/profile/profile.ts)（本機存檔 `LocalProfileStore`，localStorage 鍵值 `tkt.profile`），家奴定義在 [cards.ts](../src/engine/cards.ts)。對戰的牌組可以帶等級與突破調整（`DeckEntry`）。開發者模式的牌組與等級另外存在 localStorage 的 `devDeck`、`devLevels`，不會動到個人檔案。
+
+
+- [x] A. 個人檔案與收藏：本機存檔與格式版本、起始武將、家奴、牌組只能用擁有的卡、對戰套用等級與突破調整、練習模式、開發者模式
 - [ ] B. 關卡：關卡資料、關卡選擇畫面、破關判定、首次破關獎勵（金幣、武將）、全破解鎖
 - [ ] C. 金幣用途：升級價格表、突破道具的購買與使用、每日登入
 - [ ] D. 玩家對戰：伺服器、帳號、伺服器存檔、對戰押金（之後再規劃）
