@@ -37,6 +37,7 @@ npm run dev
 目前原型使用的本機圖片包含來自參考作品的素材。程式、介面與專案規則由本專案獨立實作。參考素材的來源與授權需與專案的原創程式分開辨識。
 
 - [遊戲設計與對戰結算](docs/game-design.md)
+- [對戰改版計畫：以等級資料為準的技能系統](docs/battle-redesign.md)
 - [武將技能缺漏及原創補案](docs/character-skill-gaps.md)
 - [《反轉三國》2.0 參考技能與點數表](docs/allskills.md)
 - [《反轉三國》2.0 參考卡池索引](docs/reference-card-stats.md)
