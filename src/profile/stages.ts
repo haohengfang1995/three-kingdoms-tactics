@@ -1,4 +1,4 @@
-import { CARDS, CARD_MAP, JIANU } from '../engine/cards';
+import { CARDS, CARD_MAP, SOLDIER } from '../engine/cards';
 import type { Difficulty } from '../engine/ai';
 import type { DeckEntry } from '../engine/types';
 import type { PlayerProfile } from './profile';
@@ -47,14 +47,14 @@ export const CHAPTERS: Chapter[] = [
   { no: 6, title: '移動、工事與高等級', intro: '巧變能移動武將，善工能放下鐵蒺藜等工事。敵將多為 Lv2～Lv3，電腦也更難纏。', difficulty: 'hard', gold: 200 },
 ];
 
-const J = JIANU;
+const J = SOLDIER;
 const lv = (level: number, ...ids: string[]): DeckEntry[] => ids.map((id) => ({ id, level }));
 
 /** 各關的牌組與獎勵；金幣預設用章節金額，第 9 關加倍 */
 const RAW: Omit<Stage, 'id' | 'chapter' | 'no' | 'difficulty' | 'gold'>[][] = [
   // ── 第 1 章：白板對白板 ──
   [
-    { deck: [J, J, J, J, J, J, J, J], tip: '對手全是家奴（四邊 2）。把點數大的邊朝向對手的卡，就能翻過來。' },
+    { deck: [J, J, J, J, J, J, J, J], tip: '對手全是士兵（四邊 2）。把點數大的邊朝向對手的卡，就能翻過來。' },
     { deck: ['lingtong', J, J, J, J, J, J, J], tip: '凌統的下、左很強，上、右很弱。從它弱的一邊進攻。' },
     { deck: ['madai', 'xiahouyuan', J, J, J, J, J, J], card: 'guanyu', tip: '角落的卡只有兩邊會被攻擊，弱邊朝外的卡適合放角落。' },
     { deck: ['dianwei', 'lingtong', 'sunce', J, J, J, J, J] },
@@ -126,10 +126,29 @@ const RAW: Omit<Stage, 'id' | 'chapter' | 'no' | 'difficulty' | 'gold'>[][] = [
   ],
 ];
 
+/**
+ * 各章補位用的 NPC 單位：RAW 裡的士兵（J）依序換成這些單位，越後面的章節越強。
+ * 1-1、1-2 保留全士兵，先讓玩家熟悉比點。
+ */
+const FILLERS: string[][] = [
+  [SOLDIER, 'archer', 'swordsman'],
+  ['archer', 'swordsman', 'shieldman', 'muniu'],
+  ['shieldman', 'muniu', 'catapult', 'archer'],
+  ['shieldman', 'catapult', 'warship', 'muniu'],
+  ['catapult', 'warship', 'shieldman'],
+  ['warship', 'catapult'],
+];
+const fill = (deck: DeckEntry[], chapter: number, no: number): DeckEntry[] => {
+  if (chapter === 1 && no <= 2) return deck;
+  const pool = FILLERS[chapter - 1];
+  return deck.map((e, k) => (e === SOLDIER ? pool[(no + k) % pool.length] : e));
+};
+
 export const STAGES: Stage[] = RAW.flatMap((stages, ci) => {
   const ch = CHAPTERS[ci];
   return stages.map((s, si) => ({
     ...s,
+    deck: fill(s.deck, ch.no, si + 1),
     id: `${ch.no}-${si + 1}`,
     chapter: ch.no,
     no: si + 1,
@@ -201,7 +220,7 @@ export function clearStage(p: PlayerProfile, id: string, now = new Date()): Clea
 /** 牌組條目的武將 id 與等級 */
 export const entryOf = (e: DeckEntry) => (typeof e === 'string' ? { id: e, level: 1 } : { id: e.id, level: e.level ?? 1 });
 
-/** 對手牌組的顯示文字，例如「關羽 Lv2、家奴 ×3」 */
+/** 對手牌組的顯示文字，例如「關羽 Lv2、士兵 ×3」 */
 export function deckLabel(deck: DeckEntry[]): string {
   const counts = new Map<string, number>();
   for (const e of deck) {

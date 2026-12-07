@@ -1,10 +1,10 @@
 import './style.css';
-import { CARDS, CARD_MAP, FACTION_NAME, JIANU, NPC_CARDS } from './engine/cards';
+import { CARDS, CARD_MAP, FACTION_NAME, PLAYER_NPCS, SOLDIER } from './engine/cards';
 import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, DeckEntry, Faction, GameEvent, GameState, Player, Stats, Status } from './engine/types';
-import { activeDeck, deckEntries, deckProblem, fillWithJianu, LocalProfileStore } from './profile/profile';
+import { activeDeck, deckEntries, deckProblem, fillWithSoldiers, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
 import { CHAPTERS, clearStage, deckLabel, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
@@ -14,8 +14,22 @@ const AI: Player = 1;
 
 const app = document.getElementById('app')!;
 
-/** 已設定的武將使用既有頭像，其餘可從 public/portraits 補圖。 */
-const portraitUrl = (id: string) => PORTRAITS[id] ?? `${import.meta.env.BASE_URL}portraits/${id}.png`;
+/** 這張牌的全身卡圖：高等級有專屬卡圖時用高等級的 */
+const artOf = (card: CardInstance) => (card.level > 1 ? levelArtOf(card.defId, card.level)?.cardArt : undefined) ?? CARD_ART[card.defId];
+
+/**
+ * 手牌、牌組、列表用的小圖：依序找高等級頭像、基本頭像；都沒有時從卡圖裁出頭部（crop）。
+ * NPC 與工事沒有頭像，直接縮小顯示整張卡圖（whole）。
+ */
+function headOf(card: CardInstance): { src?: string; cls: string } {
+  const def = CARD_MAP[card.defId];
+  if (def.npc || def.structure) return { src: CARD_ART[def.id], cls: ' full-body' };
+  const lv = card.level > 1 ? levelArtOf(def.id, card.level) : null;
+  if (lv?.portrait) return { src: lv.portrait, cls: '' };
+  if (lv?.cardArt) return { src: lv.cardArt, cls: ' crop' };
+  if (PORTRAITS[def.id]) return { src: PORTRAITS[def.id], cls: '' };
+  return { src: CARD_ART[def.id], cls: ' crop' };
+}
 
 // ───────── 共用：卡片 HTML ─────────
 const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
@@ -45,7 +59,7 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
   }).join('');
   return `<div class="card owner-${card.owner} ${def.structure ? 'structure' : `fac-${def.faction}`} ${extraClass}" data-uid="${card.uid}">
     ${v}
-    <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
+    ${portraitHtml(card, def.name, cardArt, portraitOverride)}
     <div class="name">${def.name}${card.token ? '（分身）' : ''}</div>
     <div class="seal">${def.structure ? '械' : FACTION_NAME[def.faction]}</div>
     ${card.level > 1 ? `<div class="lv-badge">Lv${card.level}</div>` : ''}
@@ -53,12 +67,17 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
   </div>`;
 }
 
+function portraitHtml(card: CardInstance, name: string, cardArt?: string, portraitOverride?: string): string {
+  const { src, cls } = cardArt ? { src: cardArt, cls: ' full-body' } : portraitOverride ? { src: portraitOverride, cls: '' } : headOf(card);
+  return `<div class="portrait${cls}">${src ? `<img src="${src}" alt="" loading="lazy" onerror="this.remove()" />` : ''}<span>${name[0]}</span></div>`;
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 // ───────── 個人檔案與模式 ─────────
 /**
  * stage：關卡模式，依序挑戰 1-1～6-9，首次破關有獎勵。
- * practice：練習模式，只能用自己擁有的武將與家奴，沒有獎勵。
+ * practice：練習模式，只能用自己擁有的武將與士兵，沒有獎勵。
  * dev：開發者模式（只在 npm run dev 時出現），可用全部武將並自由設定等級，方便測試高等級技能。
  */
 type Mode = 'stage' | 'practice' | 'dev';
@@ -107,7 +126,7 @@ function saveDeck() {
 
 function battleDeck(): DeckEntry[] {
   return mode === 'dev'
-    ? chosen.map((id) => (id === JIANU ? id : { id, level: levelFor(id) }))
+    ? chosen.map((id) => (id === SOLDIER ? id : { id, level: levelFor(id) }))
     : deckEntries(profile, chosen);
 }
 
@@ -125,8 +144,8 @@ function localSet(k: string, v: string) {
 }
 function loadDeck(): string[] {
   if (mode !== 'dev') return [...activeDeck(profile).cards];
-  const d = loadJson<unknown>('devDeck', []);
-  if (Array.isArray(d) && d.every((id) => id === JIANU || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
+  const d = ((x) => (Array.isArray(x) ? x.map((id) => (id === 'jianu' ? SOLDIER : id)) : x))(loadJson<unknown>('devDeck', []));
+  if (Array.isArray(d) && d.every((id) => id === SOLDIER || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
   return [];
 }
 /** 電腦的陣容隨機抽 8 名，不重複；開發者模式下用全體等級 */
@@ -273,8 +292,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 function toggleChosen(id: string) {
-  // 家奴每按一次就多放一張；其他武將切換加入或移出
-  if (id !== JIANU && chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
+  // 士兵每按一次就多放一張；其他武將切換加入或移出
+  if (id !== SOLDIER && chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
   else if (chosen.length < DECK_SIZE) chosen = [...chosen, id];
   else return;
   saveDeck();
@@ -318,7 +337,7 @@ function renderMenu() {
 
   const filters: [FactionFilter, string][] = [['all', '全部'], ['wei', '魏'], ['shu', '蜀'], ['wu', '吳'], ['qun', '群']];
   const owned = rosterCards();
-  const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...NPC_CARDS].map(rosterRow).join('');
+  const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...PLAYER_NPCS].map(rosterRow).join('');
   const problem = chosen.length < DECK_SIZE ? `還差 ${DECK_SIZE - chosen.length} 名` : mode !== 'dev' ? deckProblem(profile, chosen) : null;
   const modeTabs = `<div class="seg mode-tabs">${(DEV ? ['stage', 'practice', 'dev'] as Mode[] : ['stage', 'practice'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${MODE_LABEL[m]}</button>`).join('')}</div>`;
   const stage = STAGE_MAP[stageId];
@@ -336,14 +355,14 @@ function renderMenu() {
       ${modeTabs}
       ${info}
       <section class="rules">
-        <p>每人帶 8 名武將（不足時可放「家奴」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
+        <p>每人帶 8 名武將（不足時可放「士兵」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
       </section>
       ${mode === 'stage' ? stagePanel() : `<div class="toolbar">
         <div class="seg">
           ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
         </div>
       </div>`}
-      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-jianu">以家奴補滿</button>' : ''}</p>
+      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-soldier">以士兵補滿</button>' : ''}</p>
       <div class="deck">${slots}</div>
       <div class="roster ${rosterOpen ? 'open' : ''}">
         <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
@@ -395,8 +414,8 @@ function renderMenu() {
       rerender();
     }),
   );
-  app.querySelector('#fill-jianu')?.addEventListener('click', () => {
-    chosen = fillWithJianu(chosen);
+  app.querySelector('#fill-soldier')?.addEventListener('click', () => {
+    chosen = fillWithSoldiers(chosen);
     saveDeck();
     rerender();
   });
@@ -546,7 +565,7 @@ function renderGame() {
       }
       const vals = SIDES.map((sd) => boardStat(state, i, sd));
       const cls = [anim.placed === i ? 'placed' : '', anim.flipped.has(i) ? 'flip' : '', anim.blocked.has(i) ? 'blocked' : ''].join(' ');
-      return `<button class="cell" data-cell="${i}">${cardHtml(c, vals, cls, CARD_ART[c.defId])}</button>`;
+      return `<button class="cell" data-cell="${i}">${cardHtml(c, vals, cls, artOf(c))}</button>`;
     })
     .join('');
 

@@ -14,6 +14,17 @@ import lvbuLv2Card from '../ui/assets/resource/king_ui/assets/card_m/309.png';
 import diaochanLv2Card from '../ui/assets/resource/king_ui/assets/card_m/310.png';
 import yuanshaoLv2Card from '../ui/assets/resource/king_ui/assets/skin_m/SK07201.png';
 import zuociLv2Card from '../ui/assets/resource/king_ui/assets/skin_m/SK07501.png';
+import guojiaLv2Head from '../ui/assets/resource/king_ui/assets/avatar/101.png';
+import zhangliaoLv2Head from '../ui/assets/resource/king_ui/assets/avatar/102.png';
+import guanyuLv2Head from '../ui/assets/resource/king_ui/assets/avatar/105.png';
+import zhugeliangLv2Head from '../ui/assets/resource/king_ui/assets/avatar/104.png';
+import zhouyuLv2Head from '../ui/assets/resource/king_ui/assets/avatar/107.png';
+import ganningLv2Head from '../ui/assets/resource/king_ui/assets/avatar/108.png';
+import lvbuLv2Head from '../ui/assets/resource/king_ui/assets/avatar/109.png';
+import machaoLv2Head from '../ui/assets/resource/king_ui/assets/avatar/28_1.png';
+import lvmengLv2Head from '../ui/assets/resource/king_ui/assets/avatar/44_1.png';
+import yuanshaoLv2Head from '../ui/assets/resource/king_ui/assets/avatar/72_1.png';
+import zuociLv2Head from '../ui/assets/resource/king_ui/assets/avatar/75_1.png';
 import type { Stats } from './types';
 
 /**
@@ -182,13 +193,13 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [8, 8, 5, 5], skills: catalogueSkills('xiahoudun', 5) },
   ],
   guojia: [
-    { stats: [2, 2, 2, 2], skills: catalogueSkills('guojia', 2), cardArt: guojiaLv2Card },
+    { stats: [2, 2, 2, 2], skills: catalogueSkills('guojia', 2), cardArt: guojiaLv2Card, portrait: guojiaLv2Head },
     { stats: [2, 2, 2, 2], skills: catalogueSkills('guojia', 3) },
     { stats: [2, 2, 2, 2], skills: catalogueSkills('guojia', 4) },
     { stats: [2, 2, 2, 2], skills: catalogueSkills('guojia', 5) },
   ],
   zhangliao: [
-    { stats: [4, 4, 4, 4], skills: catalogueSkills('zhangliao', 2), cardArt: zhangliaoLv2Card },
+    { stats: [4, 4, 4, 4], skills: catalogueSkills('zhangliao', 2), cardArt: zhangliaoLv2Card, portrait: zhangliaoLv2Head },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhangliao', 3) },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhangliao', 4) },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhangliao', 5) },
@@ -279,7 +290,7 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [4, 6, 4, 6], skills: catalogueSkills('liubei', 5) },
   ],
   guanyu: [
-    { stats: [8, 3, 4, 7], skills: catalogueSkills('guanyu', 2), cardArt: guanyuLv2Card },
+    { stats: [8, 3, 4, 7], skills: catalogueSkills('guanyu', 2), cardArt: guanyuLv2Card, portrait: guanyuLv2Head },
     { stats: [8, 3, 4, 8], skills: catalogueSkills('guanyu', 3) },
     { stats: [9, 3, 5, 8], skills: catalogueSkills('guanyu', 4) },
     { stats: [9, 3, 5, 8], skills: catalogueSkills('guanyu', 5) },
@@ -291,7 +302,7 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [9, 8, 5, 2], skills: catalogueSkills('zhangfei', 5) },
   ],
   zhugeliang: [
-    { stats: [4, 4, 4, 4], skills: catalogueSkills('zhugeliang', 2), cardArt: zhugeliangLv2Card },
+    { stats: [4, 4, 4, 4], skills: catalogueSkills('zhugeliang', 2), cardArt: zhugeliangLv2Card, portrait: zhugeliangLv2Head },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhugeliang', 3) },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhugeliang', 4) },
     { stats: [4, 4, 4, 4], skills: catalogueSkills('zhugeliang', 5) },
@@ -309,7 +320,7 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [3, 5, 7, 7], skills: catalogueSkills('huangzhong', 5) },
   ],
   machao: [
-    { stats: [3, 8, 3, 8], skills: catalogueSkills('machao', 2), cardArt: machaoLv2Card },
+    { stats: [3, 8, 3, 8], skills: catalogueSkills('machao', 2), cardArt: machaoLv2Card, portrait: machaoLv2Head },
     { stats: [3, 9, 3, 9], skills: catalogueSkills('machao', 3) },
     { stats: [3, 9, 3, 9], skills: catalogueSkills('machao', 4) },
     { stats: [3, 9, 3, 9], skills: catalogueSkills('machao', 5) },
@@ -406,19 +417,19 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [5, 5, 5, 5], skills: catalogueSkills('sunquan', 5) },
   ],
   zhouyu: [
-    { stats: [5, 5, 7, 7], skills: catalogueSkills('zhouyu', 2), cardArt: zhouyuLv2Card },
+    { stats: [5, 5, 7, 7], skills: catalogueSkills('zhouyu', 2), cardArt: zhouyuLv2Card, portrait: zhouyuLv2Head },
     { stats: [5, 5, 7, 7], skills: catalogueSkills('zhouyu', 3) },
     { stats: [5, 5, 7, 7], skills: catalogueSkills('zhouyu', 4) },
     { stats: [5, 5, 7, 7], skills: catalogueSkills('zhouyu', 5) },
   ],
   lvmeng: [
-    { stats: [5, 6, 5, 6], skills: catalogueSkills('lvmeng', 2), cardArt: lvmengLv2Card },
+    { stats: [5, 6, 5, 6], skills: catalogueSkills('lvmeng', 2), cardArt: lvmengLv2Card, portrait: lvmengLv2Head },
     { stats: [5, 6, 5, 6], skills: catalogueSkills('lvmeng', 3) },
     { stats: [6, 6, 5, 6], skills: catalogueSkills('lvmeng', 4) },
     { stats: [6, 6, 5, 6], skills: catalogueSkills('lvmeng', 5) },
   ],
   ganning: [
-    { stats: [7, 3, 7, 3], skills: catalogueSkills('ganning', 2), cardArt: ganningLv2Card },
+    { stats: [7, 3, 7, 3], skills: catalogueSkills('ganning', 2), cardArt: ganningLv2Card, portrait: ganningLv2Head },
     { stats: [7, 3, 7, 3], skills: catalogueSkills('ganning', 3) },
     { stats: [7, 4, 7, 4], skills: catalogueSkills('ganning', 4) },
     { stats: [8, 4, 8, 4], skills: catalogueSkills('ganning', 5) },
@@ -515,7 +526,7 @@ export const LEVELS: Record<string, Upgrades> = {
   ],
   // ── 群 ──
   lvbu: [
-    { stats: [8, 8, 8, 2], skills: catalogueSkills('lvbu', 2), cardArt: lvbuLv2Card },
+    { stats: [8, 8, 8, 2], skills: catalogueSkills('lvbu', 2), cardArt: lvbuLv2Card, portrait: lvbuLv2Head },
     { stats: [8, 8, 8, 2], skills: catalogueSkills('lvbu', 3) },
     { stats: [8, 8, 8, 2], skills: catalogueSkills('lvbu', 4) },
     { stats: [8, 8, 8, 2], skills: catalogueSkills('lvbu', 5) },
@@ -539,7 +550,7 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [3, 8, 3, 8], skills: catalogueSkills('dongzhuo', 5) },
   ],
   yuanshao: [
-    { stats: [6, 5, 6, 5], skills: catalogueSkills('yuanshao', 2), cardArt: yuanshaoLv2Card },
+    { stats: [6, 5, 6, 5], skills: catalogueSkills('yuanshao', 2), cardArt: yuanshaoLv2Card, portrait: yuanshaoLv2Head },
     { stats: [6, 4, 6, 4], skills: catalogueSkills('yuanshao', 3) },
     { stats: [5, 4, 5, 4], skills: catalogueSkills('yuanshao', 4) },
     { stats: [5, 3, 5, 3], skills: catalogueSkills('yuanshao', 5) },
@@ -599,7 +610,7 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [8, 4, 3, 8], skills: catalogueSkills('wenchou', 5) },
   ],
   zuoci: [
-    { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 2), cardArt: zuociLv2Card },
+    { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 2), cardArt: zuociLv2Card, portrait: zuociLv2Head },
     { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 3) },
     { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 4) },
     { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 5) },

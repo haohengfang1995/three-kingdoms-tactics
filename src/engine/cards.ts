@@ -113,11 +113,24 @@ export const STRUCTURES: CardDef[] = [
   { id: 'daoche', name: '刀車', faction: 'qun', stats: [3, 3, 3, 3], structure: 'daoche' },
 ];
 
-/** NPC 武將：牌組湊不滿 8 張時用來補位，可放多張 */
-export const JIANU = 'jianu';
+/** 士兵：牌組湊不滿 8 張時用來補位，可放多張（舊名「家奴」，舊存檔的 id 'jianu' 會轉成 'soldier'） */
+export const SOLDIER = 'soldier';
+
+/**
+ * NPC 單位：沒有技能、不屬於任何陣營、可放多張。
+ * 士兵所有人都能用；其餘只出現在關卡的電腦牌組，讓關卡不會全是士兵。四邊依序為上、右、下、左。
+ */
 export const NPC_CARDS: CardDef[] = [
-  { id: JIANU, name: '家奴', faction: 'none', stats: [2, 2, 2, 2], npc: true },
+  { id: SOLDIER, name: '士兵', faction: 'none', stats: [2, 2, 2, 2], npc: true },
+  { id: 'archer', name: '弓兵', faction: 'none', stats: [1, 4, 1, 4], npc: true },
+  { id: 'swordsman', name: '刀兵', faction: 'none', stats: [4, 1, 4, 1], npc: true },
+  { id: 'shieldman', name: '盾兵', faction: 'none', stats: [3, 3, 3, 3], npc: true },
+  { id: 'muniu', name: '木牛', faction: 'none', stats: [2, 4, 2, 4], npc: true },
+  { id: 'catapult', name: '投石車', faction: 'none', stats: [6, 2, 1, 2], npc: true },
+  { id: 'warship', name: '戰船', faction: 'none', stats: [5, 2, 5, 2], npc: true },
 ];
+/** 玩家牌組能放的 NPC：只有士兵 */
+export const PLAYER_NPCS = NPC_CARDS.filter((c) => c.id === SOLDIER);
 
 export const CARD_MAP: Record<string, CardDef> = Object.fromEntries([...CARDS, ...STRUCTURES, ...NPC_CARDS].map((c) => [c.id, c]));
 

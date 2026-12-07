@@ -1067,7 +1067,7 @@ describe('依武將分開的補案', () => {
   });
 
   it('魏屏：相鄰魏將讓防守邊加點', () => {
-    let s = lv(createGame(['caocao', 'xiahoudun', ...W.slice(1)], ['jianu', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
+    let s = lv(createGame(['caocao', 'xiahoudun', ...W.slice(1)], ['soldier', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
     s = play(s, 0, 4);
     s = play(s, 0, 8);
     s = play(s, 0, 3);
@@ -1104,7 +1104,7 @@ describe('依武將分開的補案', () => {
   });
 
   it('四世：相鄰帶幕僚的友軍讓防守邊加點', () => {
-    let s = lv(createGame(['zhaoyun', 'yuanshao', ...W.slice(1)], ['jianu', 'machao', ...W.slice(1)], 0), 0, 1, 2);
+    let s = lv(createGame(['zhaoyun', 'yuanshao', ...W.slice(1)], ['soldier', 'machao', ...W.slice(1)], 0), 0, 1, 2);
     s = play(s, 0, 3);
     s = play(s, 0, 8);
     s = play(s, 0, 4); // 名士：左方趙雲取得幕僚
@@ -1113,7 +1113,7 @@ describe('依武將分開的補案', () => {
   });
 
   it('留香：被翻面時原本相鄰的友軍最弱邊 +1', () => {
-    let s = lv(createGame(['zhaoyun', 'xunyu', ...W.slice(1)], ['jianu', 'machao', 'guanyu', ...W.slice(2)], 0), 0, 1, 2);
+    let s = lv(createGame(['zhaoyun', 'xunyu', ...W.slice(1)], ['soldier', 'machao', 'guanyu', ...W.slice(2)], 0), 0, 1, 2);
     s = play(s, 0, 3);
     s = play(s, 0, 8);
     s = play(s, 0, 4); // 鼓舞2：趙雲 8/8/8/8

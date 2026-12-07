@@ -58,6 +58,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 .card .portrait img + span { visibility: hidden; }
 .card .portrait.full-body { inset: 9% 16% 22%; }
 .card .portrait.full-body img { object-fit: contain; object-position: center; }
+/* 沒有頭像時，從全身卡圖裁出頭部 */
+.card .portrait.crop { overflow: hidden; border-radius: 6%; }
+.card .portrait.crop img { object-position: center 6%; transform: scale(1.7); transform-origin: center 12%; }
 .board .card .v { z-index: 1; }
 .card .name {
   position: absolute; left: 0; right: 0; bottom: 17%;
@@ -96,7 +99,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .profile-bar { margin: 4px 0 8px; font-size: 0.85rem; opacity: 0.9; }
 .dev-level { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dev-level small { opacity: 0.75; }
-#fill-jianu { margin-left: 8px; }
+#fill-soldier { margin-left: 8px; }
 .structure .seal { background: #6b6152; }
 .card.structure { filter: saturate(0.6); }
 

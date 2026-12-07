@@ -17,7 +17,7 @@ describe('關卡資料', () => {
         expect(CARD_MAP[id], `${s.id} ${id}`).toBeTruthy();
         if (!CARD_MAP[id].npc) expect(levelOf(id, level), `${s.id} ${id} Lv${level}`).toBeTruthy();
       }
-      // 對手牌組也遵守不重複規則（家奴除外）
+      // 對手牌組也遵守不重複規則（士兵除外）
       const named = s.deck.map((e) => entryOf(e).id).filter((id) => !CARD_MAP[id].npc);
       expect(new Set(named).size, s.id).toBe(named.length);
     }
@@ -34,8 +34,8 @@ describe('關卡資料', () => {
     }
   });
 
-  it('對手牌組的顯示文字合併家奴並標示等級', () => {
-    expect(deckLabel(['madai', { id: 'guanyu', level: 2 }, 'jianu', 'jianu'])).toBe('馬岱、關羽 Lv2、家奴 ×2');
+  it('對手牌組的顯示文字合併士兵並標示等級', () => {
+    expect(deckLabel(['madai', { id: 'guanyu', level: 2 }, 'soldier', 'soldier'])).toBe('馬岱、關羽 Lv2、士兵 ×2');
   });
 });
 

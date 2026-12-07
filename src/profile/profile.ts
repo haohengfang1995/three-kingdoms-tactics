@@ -1,4 +1,4 @@
-import { CARD_MAP, JIANU } from '../engine/cards';
+import { CARD_MAP, SOLDIER } from '../engine/cards';
 import { DECK_SIZE } from '../engine/engine';
 import type { DeckEntry, Stats } from '../engine/types';
 
@@ -27,7 +27,7 @@ export interface OwnedCard {
 export interface Deck {
   id: string;
   name: string;
-  /** 8 張；家奴（'jianu'）可重複 */
+  /** 8 張；士兵（'soldier'）可重複 */
   cards: string[];
 }
 
@@ -49,12 +49,12 @@ export interface PlayerProfile {
 
 const randomId = () => Math.random().toString(36).slice(2, 10);
 
-/** 新玩家：起始武將 Lv1，預設牌組為起始武將加上家奴補滿 8 張 */
+/** 新玩家：起始武將 Lv1，預設牌組為起始武將加上士兵補滿 8 張 */
 export function newProfile(now = new Date()): PlayerProfile {
   const at = now.toISOString();
   const collection: Record<string, OwnedCard> = {};
   for (const id of STARTER_CARDS) collection[id] = { level: 1, tune: [0, 0, 0, 0], obtainedAt: at };
-  const deck: Deck = { id: 'main', name: '主力', cards: fillWithJianu(STARTER_CARDS) };
+  const deck: Deck = { id: 'main', name: '主力', cards: fillWithSoldiers(STARTER_CARDS) };
   return {
     version: PROFILE_VERSION,
     id: randomId(),
@@ -71,9 +71,9 @@ export function newProfile(now = new Date()): PlayerProfile {
   };
 }
 
-/** 不足 8 張時用家奴補滿 */
-export function fillWithJianu(cards: string[]): string[] {
-  return [...cards, ...Array(Math.max(0, DECK_SIZE - cards.length)).fill(JIANU)].slice(0, DECK_SIZE);
+/** 不足 8 張時用士兵補滿 */
+export function fillWithSoldiers(cards: string[]): string[] {
+  return [...cards, ...Array(Math.max(0, DECK_SIZE - cards.length)).fill(SOLDIER)].slice(0, DECK_SIZE);
 }
 
 /**
@@ -84,12 +84,14 @@ export function migrate(raw: unknown): PlayerProfile | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Partial<PlayerProfile>;
   if (p.version !== PROFILE_VERSION || !p.collection || !Array.isArray(p.decks)) return null;
+  // 舊名「家奴」（jianu）改為士兵
+  for (const d of p.decks) d.cards = d.cards.map((id) => (id === 'jianu' ? SOLDIER : id));
   // 移除已不存在的武將，避免資料改版後出錯
   for (const id of Object.keys(p.collection)) if (!CARD_MAP[id] || CARD_MAP[id].npc || CARD_MAP[id].structure) delete p.collection[id];
   return { ...newProfile(), ...p } as PlayerProfile;
 }
 
-/** 擁有這名武將（家奴不算收藏，但任何人都能使用） */
+/** 擁有這名武將（士兵不算收藏，但任何人都能使用） */
 export const owns = (p: PlayerProfile, id: string) => !!p.collection[id];
 
 /** 檢查牌組；合法回傳 null，否則回傳原因 */
@@ -97,7 +99,8 @@ export function deckProblem(p: PlayerProfile, cards: string[]): string | null {
   if (cards.length !== DECK_SIZE) return `牌組需要 ${DECK_SIZE} 張`;
   const seen = new Set<string>();
   for (const id of cards) {
-    if (id === JIANU) continue;
+    if (id === SOLDIER) continue;
+    if (CARD_MAP[id]?.npc) return `${CARD_MAP[id].name} 只會出現在關卡`;
     if (!owns(p, id)) return `尚未擁有 ${CARD_MAP[id]?.name ?? id}`;
     if (seen.has(id)) return `${CARD_MAP[id].name} 重複了`;
     seen.add(id);

@@ -146,6 +146,23 @@ import zhangrenCard from './assets/resource/king_ui/assets/card_m/314.png';
 import yujiCard from './assets/resource/king_ui/assets/card_m/316.png';
 import caiwenjiCard from './assets/resource/king_ui/assets/card_m/317.png';
 
+import guanxing from './assets/resource/king_ui/assets/avatar/106.png';
+import zhangbao from './assets/resource/king_ui/assets/avatar/100.png';
+import zhurong from './assets/resource/king_ui/assets/avatar/110.png';
+import wenchou from './assets/resource/king_ui/assets/avatar/103.png';
+import caiwenji from './assets/resource/king_ui/assets/avatar/76.png';
+import gongsunzanCard from './assets/resource/king_ui/assets/card_m/109.png';
+import soldierCard from './assets/resource/king_ui/assets/card_m/118.png';
+import archerCard from './assets/resource/king_ui/assets/card_m/108.png';
+import swordsmanCard from './assets/resource/king_ui/assets/card_m/107.png';
+import shieldmanCard from './assets/resource/king_ui/assets/card_m/124.png';
+import muniuCard from './assets/resource/king_ui/assets/card_m/34.png';
+import catapultCard from './assets/resource/king_ui/assets/card_m/14.png';
+import warshipCard from './assets/resource/king_ui/assets/card_m/54.png';
+import tiejiliCard from './assets/resource/king_ui/assets/card_m/151.png';
+import jumaCard from './assets/resource/king_ui/assets/card_m/150.png';
+import daocheCard from './assets/resource/king_ui/assets/card_m/149.png';
+
 export const PORTRAITS: Readonly<Partial<Record<string, string>>> = {
   caocao, liubei, simayi, guanyu, dianwei,
   zhangfei, xiahoudun, zhugeliang, guojia, zhaoyun,
@@ -162,6 +179,8 @@ export const PORTRAITS: Readonly<Partial<Record<string, string>>> = {
   sunjian, lingtong, dingfeng, zhangzhao, huaxiong,
   gaoshun, chengong, yanliang, zuoci, zhangren,
   yuji,
+  // 沒有專屬頭像的武將，借用沒用到的頭像（2026-12-07）
+  guanxing, zhangbao, zhurong, wenchou, caiwenji,
 };
 
 export const CARD_ART: Readonly<Partial<Record<string, string>>> = {
@@ -241,4 +260,16 @@ export const CARD_ART: Readonly<Partial<Record<string, string>>> = {
   zhangren: zhangrenCard,
   yuji: yujiCard,
   caiwenji: caiwenjiCard,
+  gongsunzan: gongsunzanCard,
+  // NPC 單位與工事
+  soldier: soldierCard,
+  archer: archerCard,
+  swordsman: swordsmanCard,
+  shieldman: shieldmanCard,
+  muniu: muniuCard,
+  catapult: catapultCard,
+  warship: warshipCard,
+  tiejili: tiejiliCard,
+  juma: jumaCard,
+  daoche: daocheCard,
 };
