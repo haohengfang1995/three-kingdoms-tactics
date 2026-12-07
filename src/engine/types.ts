@@ -4,48 +4,6 @@ export type Player = 0 | 1;
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun';
 export type Stats = [number, number, number, number];
 
-export type SkillId =
-  // ── 魏 ──
-  | 'jianxiong' // 曹操
-  | 'shenmou' // 司馬懿
-  | 'huwei' // 典韋
-  | 'ganglie' // 夏侯惇
-  | 'yiji' // 郭嘉
-  | 'weizhen' // 張遼
-  | 'luoyi' // 許褚
-  | 'wangzuo' // 荀彧
-  | 'shensu' // 夏侯淵
-  // ── 蜀 ──
-  | 'rende' // 劉備
-  | 'wusheng' // 關羽
-  | 'paoxiao' // 張飛
-  | 'kongcheng' // 諸葛亮
-  | 'longdan' // 趙雲
-  | 'liegong' // 黃忠
-  | 'tieqi' // 馬超
-  | 'fangu' // 魏延
-  | 'lianhuan' // 龐統
-  // ── 吳 ──
-  | 'zuoduan' // 孫權
-  | 'huogong' // 周瑜
-  | 'baiyi' // 呂蒙
-  | 'jieying' // 甘寧
-  | 'lianying' // 陸遜
-  | 'kurou' // 黃蓋
-  | 'hanzhan' // 太史慈
-  | 'jieyin' // 孫尚香
-  | 'dimeng' // 魯肅
-  // ── 群 ──
-  | 'wushuang' // 呂布
-  | 'biyue' // 貂蟬
-  | 'qingnang' // 華佗
-  | 'baonue' // 董卓
-  | 'sishi' // 袁紹
-  | 'leigong' // 張角
-  | 'weidi' // 袁術
-  | 'baima' // 公孫瓚
-  | 'qiqin'; // 孟獲
-
 /** 技能類型，用於畫面顯示與文件分類 */
 export type SkillType = '登場' | '攻擊' | '防守' | '被動' | '戰後' | '回合結束' | '被翻轉';
 
@@ -53,24 +11,32 @@ export interface CardDef {
   id: string;
   name: string;
   faction: Faction;
-  /** 上、右、下、左 */
+  /** Lv1 的上、右、下、左；其他等級見 levels.ts */
   stats: Stats;
-  skill: SkillId;
-  skillType: SkillType;
-  skillName: string;
-  skillDesc: string;
 }
 
 export interface CardInstance {
   uid: number;
   defId: string;
+  /** 等級 1–5，決定點數與技能（levelOf） */
+  level: number;
   owner: Player;
+  /** 牌組原本的持有者 */
+  origin: Player;
   /** 技能造成的永久增減 */
   mods: Stats;
-  /** 放上棋盤時的回合數（諸葛亮用） */
+  /** 放上棋盤時的步數；-1 表示還沒上場 */
   placedAt: number;
-  /** 被翻轉過的次數（魏延、孟獲用） */
+  /** 被翻轉過的次數 */
   flipped: number;
+  /** 技能的個別紀錄，例如「每回合一次」是否已用、首次觸發是否已過 */
+  marks: Record<string, number>;
+}
+
+/** 玩家層級的待生效效果 */
+export interface PlayerEffects {
+  /** 這名玩家下一張打出的牌會倒戈給對手（孫尚香【結姻】） */
+  nextCardDefects: boolean;
 }
 
 export interface GameState {
@@ -79,8 +45,8 @@ export interface GameState {
   turn: Player;
   /** 已下的步數 */
   turnNo: number;
-  /** 該玩家下一張出的卡各邊增減（郭嘉 -1、袁術 +1） */
-  pendingMod: [number, number];
+  /** 雙方的玩家層級效果 */
+  effects: [PlayerEffects, PlayerEffects];
   finished: boolean;
 }
 

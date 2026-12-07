@@ -1,10 +1,11 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
-import { applyMove, boardStat, createGame, handStat, score, SIDES } from './engine/engine';
+import { applyMove, baseStats, boardStat, createGame, handStat, score, SIDES } from './engine/engine';
+import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player } from './engine/types';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
-import { levelArtOf, levelOf, MAX_LEVEL } from './engine/levels';
+import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
 const HUMAN: Player = 0;
 const AI: Player = 1;
@@ -18,7 +19,7 @@ const portraitUrl = (id: string) => PORTRAITS[id] ?? `${import.meta.env.BASE_URL
 // ───────── 共用：卡片 HTML ─────────
 function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
   const def = CARD_MAP[card.defId];
-  const base = compareTo ?? def.stats;
+  const base = compareTo ?? baseStats(card);
   const v = SIDES.map((sd) => {
     const d = values[sd] - base[sd];
     const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
@@ -58,7 +59,18 @@ type FactionFilter = Faction | 'all';
 let rosterOpen = chosen.length < DECK_SIZE;
 let factionFilter: FactionFilter = 'all';
 
-const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, owner: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0 });
+const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, level: 1, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {} });
+
+/** 技能的簡短說明：類型、名稱、未實作標示與效果 */
+function skillLine(k: LevelSkill): string {
+  const todo = isImplemented(k.id) ? '' : '<span class="tag todo">未實作</span>';
+  return `${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${todo}${esc(k.desc)}`;
+}
+
+function skillsSummary(id: string, level = 1): string {
+  const skills = levelOf(id, level)?.skills ?? [];
+  return skills.length ? skills.map((k) => `<div>${skillLine(k)}</div>`).join('') : '<div class="muted">無技能（白板）</div>';
+}
 const SIDE_LABEL = ['上', '右', '下', '左'];
 
 function rosterRow(def: CardDef): string {
@@ -72,7 +84,7 @@ function rosterRow(def: CardDef): string {
       <div class="pick-text">
         <div class="pick-head"><b class="pick-name">${def.name}</b><span class="fac fac-${def.faction}">${FACTION_NAME[def.faction]}</span><span class="pick-more">詳情 ›</span></div>
         <div class="pick-stats">${stats}<span class="sum">總和 ${total}</span></div>
-        <div><span class="stype">${def.skillType}</span><b>【${def.skillName}】</b>${esc(def.skillDesc)}</div>
+        ${skillsSummary(def.id)}
       </div>
     </button>
     <button class="pick-add ${on ? 'on' : ''}" data-id="${def.id}" ${full ? 'disabled' : ''} aria-pressed="${on}" title="${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}">${on ? '✓' : '＋'}</button>
@@ -118,7 +130,8 @@ function detailHtml(id: string): string {
     const skills = data.skills.length
       ? data.skills.map((k) => {
           const tag = k.upgraded ? '<span class="tag up">強化</span>' : prev && !prevNames.has(k.name) ? '<span class="tag new">NEW</span>' : '';
-          return `<li>${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${tag}<div>${esc(k.desc)}</div></li>`;
+          const todo = isImplemented(k.id) ? '' : '<span class="tag todo">對戰未實作</span>';
+          return `<li>${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${tag}${todo}<div>${esc(k.desc)}</div></li>`;
         }).join('')
       : '<li class="muted">無技能</li>';
     body = `<div class="detail-card">${card}</div>
@@ -319,12 +332,12 @@ function startGame() {
 
 function describe(card: CardInstance): string {
   const def = CARD_MAP[card.defId];
-  return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）<span class="stype">${def.skillType}</span>【${def.skillName}】${esc(def.skillDesc)}`;
+  return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）Lv${card.level}${skillsSummary(card.defId, card.level)}`;
 }
 
-function pendingNote(n: number): string {
-  if (!n) return '';
-  return `　<span class="${n < 0 ? 'warn' : 'buff'}">（你下一張卡各邊 ${n > 0 ? '+' : ''}${n}）</span>`;
+function pendingNote(p: Player): string {
+  if (!state.effects[p].nextCardDefects) return '';
+  return '　<span class="warn">（你下一張卡會倒戈）</span>';
 }
 
 function handRow(p: Player): string {
@@ -361,7 +374,7 @@ function renderGame() {
         <span class="who ai">電腦 <b>${s1}</b></span>
       </div>
       <div class="hand ai-hand">${handRow(AI)}</div>
-      <div class="turn ${state.turn === HUMAN ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(state.pendingMod[HUMAN])}</div>
+      <div class="turn ${state.turn === HUMAN ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(HUMAN)}</div>
       <div class="board">${cells}</div>
       <div class="info">${infoText}</div>
       <div class="hand my-hand">${handRow(HUMAN)}</div>

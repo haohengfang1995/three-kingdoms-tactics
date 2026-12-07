@@ -6,7 +6,7 @@ interface SkillSupplement {
   desc: string;
 }
 
-/** 以原版未知欄位的 ID 當作索引；效果為本專案原創，目前只供武將一覽。 */
+/** 以原版未知欄位的 ID 當作索引；效果為本專案原創。對戰效果實作在 skills.ts，以同一個 ID 註冊。 */
 export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>>> = {
   '1001': { name: '回袖', type: '登場', desc: '若己方上一次出牌的武將仍在場且尚屬己方，使那張牌最弱的一邊 +1。' },
   '1056': { name: '留衛', type: '被翻轉', desc: '首次被翻面後，給身邊仍屬原持有方、總點數最低的一張牌各邊 +1，直到該方下回合開始。' },

@@ -15,24 +15,25 @@ npm run dev
 
 - 可選 77 名武將（魏 19、蜀 21、吳 19、群 18），依陣營篩選、編成五張牌，並在瀏覽器保存陣容及難度。
 - 單人對戰有簡單、普通、困難三種 AI 難度。棋盤填滿後，以場上己方卡與剩餘手牌的合計分數判定勝負。
-- 武將一覽提供 Lv1～Lv5 的點數、技能與造型查閱。Lv2～Lv5 的 308 筆點數皆已設定，其中 30 筆是專案補值，技能留待設計。12 名武將的詳情卡圖會從 Lv2 換成另一個造型。
-- 武將一覽的技能和實際對戰技能分開管理。對戰目前使用 `cards.ts` 的基礎設定與 `engine.ts` 已實作的技能。升等、切換對戰等級、線上對戰及演義關卡尚未實作。
+- 武將一覽提供 Lv1～Lv5 的點數、技能與造型查閱。Lv2～Lv5 的 308 筆點數皆已設定，其中 30 筆是專案補值。12 名武將的詳情卡圖會從 Lv2 換成另一個造型。
+- 對戰與武將一覽共用 `levels.ts` 的點數與技能，目前一律使用 Lv1。技能效果依參考技能 ID 逐步實作，未實作的技能在卡面標示。進度見 [對戰改版](docs/battle-redesign.md)。升等、線上對戰及演義關卡尚未實作。
 
 ## 開發入口
 
 | 要調整的內容 | 檔案 |
 | --- | --- |
 | 選將、武將一覽與對戰畫面 | [src/main.ts](src/main.ts)、[src/style.css](src/style.css) |
-| 可選武將、對戰基礎點數與技能 | [src/engine/cards.ts](src/engine/cards.ts) |
-| 翻牌、技能觸發與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
+| 武將名稱、陣營與 Lv1 點數 | [src/engine/cards.ts](src/engine/cards.ts) |
+| 結算流程、翻牌與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
+| 技能效果（以參考技能 ID 註冊） | [src/engine/skills.ts](src/engine/skills.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
-| 武將一覽的等級資料與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
-| 未知參考技能 ID 的原創顯示補案 | [src/engine/level-skill-supplements.ts](src/engine/level-skill-supplements.ts) |
+| 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
+| 未知參考技能 ID 的原創補案 | [src/engine/level-skill-supplements.ts](src/engine/level-skill-supplements.ts) |
 | 頭像及全身卡圖對應 | [src/ui/portraits.ts](src/ui/portraits.ts) |
 
 ## 參考資料與素材
 
-《反轉三國》是這個 side project 的參考作品。文件中引用的版本、卡牌數值與技能紀錄屬於研究資料。武將一覽會讀取其中的技能摘要，48 個缺乏可讀說明的參考 ID 則由本專案提供原創補案。這些顯示資料不會自動成為對戰效果。
+《反轉三國》是這個 side project 的參考作品。文件中引用的版本、卡牌數值與技能紀錄屬於研究資料。武將一覽會讀取其中的技能摘要，48 個缺乏可讀說明的參考 ID 則由本專案提供原創補案。對戰會讀取同一份技能資料，但效果須在 `skills.ts` 實作後才會發動。
 
 目前原型使用的本機圖片包含來自參考作品的素材。程式、介面與專案規則由本專案獨立實作。參考素材的來源與授權需與專案的原創程式分開辨識。
 

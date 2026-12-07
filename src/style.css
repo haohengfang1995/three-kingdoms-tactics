@@ -215,6 +215,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; font-size: 0.65rem; font-weight: 800; vertical-align: 1px; }
 .tag.new { background: #3f8a4f; color: #fff; }
 .tag.up { background: #c0872f; color: #fff; }
+.tag.todo { background: #8a8a8a; color: #fff; margin-right: 4px; }
 .muted { opacity: 0.55; }
 .unset-note { margin: 0; opacity: 0.7; }
 .lv-table-wrap { overflow-x: auto; }

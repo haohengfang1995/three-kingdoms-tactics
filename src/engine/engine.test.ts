@@ -1,97 +1,191 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, boardStat, createGame, score } from './engine';
+import { applyMove, boardStat, createGame, handStat, score, skillIdsOf, makeCard } from './engine';
 import { chooseMove } from './ai';
 import { CARDS } from './cards';
-import type { GameState } from './types';
+import { levelOf, MAX_LEVEL } from './levels';
+import { SKILLS, isImplemented } from './skills';
+import type { GameState, Player } from './types';
 
-const deck = (ids: string[]) => ids;
-const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
-const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
+/*
+ * 測試用武將（Lv1，上／右／下／左）：
+ *   趙雲 6/6/6/6、馬超 3/8/3/8、關羽 8/3/4/7 —— 白板
+ *   貂蟬 1/1/1/1 —— 離心未實作，對戰中等同白板
+ */
+const W = ['zhaoyun', 'zhaoyun', 'zhaoyun', 'zhaoyun'];
 
 function play(s: GameState, h: number, c: number) {
   return applyMove(s, { handIndex: h, cell: c }).state;
 }
+const owner = (s: GameState, cell: number) => s.board[cell]!.owner;
+const stats = (s: GameState, cell: number) => [0, 1, 2, 3].map((sd) => boardStat(s, cell, sd as 0));
 
-describe('基本翻牌', () => {
-  it('點數大於相鄰敵卡會翻轉', () => {
-    // 劉備 5/5/5/5 放 0；呂布 [8,6,5,4] 放 1，左邊 4 < 劉備右 5 → 不翻
-    let s = createGame(deck(['liubei', 'huatuo', 'huatuo', 'huatuo', 'huatuo']), deck(['lvbu', 'guanyu', 'huatuo', 'huatuo', 'huatuo']), 0);
-    s = play(s, 0, 0);
-    s = play(s, 0, 1);
-    expect(s.board[0]!.owner).toBe(0);
-    // 關羽 [8,3,6,4] 放 3，上邊 8 > 劉備下 5 → 翻
-    s = play(s, 0, 8);
-    s = play(s, 0, 3);
-    expect(s.board[0]!.owner).toBe(1);
+describe('資料', () => {
+  it('Lv1 點數與技能取自參考資料', () => {
+    expect(levelOf('caocao', 1)!.stats).toEqual([5, 4, 6, 4]);
+    expect(skillIdsOf(makeCard('caocao', 0))).toEqual(['1521']);
+    expect(skillIdsOf(makeCard('zhangliao', 0))).toEqual(['1061', '1062']);
   });
 
-  it('關羽點數相同也能翻', () => {
-    // 劉備放 4（上 5）；關羽 下=6... 用左邊 4 對 華佗右 4
-    let s = createGame(deck(['huatuo', 'huatuo', 'huatuo', 'huatuo', 'huatuo']), deck(['guanyu', 'huatuo', 'huatuo', 'huatuo', 'huatuo']), 0);
-    s = play(s, 0, 0); // 華佗右 4
-    s = play(s, 0, 1); // 關羽左 4 → 平手也翻
-    expect(s.board[0]!.owner).toBe(1);
+  it('Lv1 沒有技能的武將是白板', () => {
+    expect(levelOf('guanyu', 1)!.skills).toEqual([]);
+    expect(levelOf('gongsunzan', 1)!.skills).toEqual([]);
   });
 
-  it('呂布需要高 2 才能翻', () => {
-    let s = createGame(deck(['lvbu', 'huatuo', 'huatuo', 'huatuo', 'huatuo']), deck(['simayi', 'huatuo', 'huatuo', 'huatuo', 'huatuo']), 0);
-    s = play(s, 0, 4); // 呂布 下=5
-    s = play(s, 0, 7); // 司馬懿 上=4 → 不翻
-    expect(s.board[4]!.owner).toBe(0);
+  it('註冊表的技能 ID 都出現在等級資料中', () => {
+    const known = new Set<string>();
+    for (const c of CARDS)
+      for (let l = 1; l <= MAX_LEVEL; l++) for (const k of levelOf(c.id, l)?.skills ?? []) if (k.id) known.add(k.id);
+    expect(Object.keys(SKILLS).filter((id) => !known.has(id))).toEqual([]);
+  });
+
+  it('輸出 Lv1 技能覆蓋率', () => {
+    const ids = new Set(CARDS.flatMap((c) => skillIdsOf(makeCard(c.id, 0))));
+    const done = [...ids].filter(isImplemented);
+    console.info(`Lv1 技能覆蓋率：${done.length}/${ids.size}`);
+    expect(done.length).toBeGreaterThan(0);
   });
 });
 
-const F = ['simayi', 'simayi', 'simayi', 'simayi'];
-
-describe('v2 新技能', () => {
-  it('黃忠【烈弓】隔空格攻擊', () => {
-    let s = createGame(['huangzhong', ...F], ['liubei', ...F], 1);
-    s = play(s, 0, 2); // 劉備左 5
-    s = play(s, 0, 0); // 黃忠右 6，隔 1 號空格
-    expect(s.board[2]!.owner).toBe(0);
-  });
-
-  it('魏延【反骨】第一次被翻時攻擊者倒戈', () => {
-    let s = createGame(['guanyu', ...F], ['weiyan', ...F], 1);
-    s = play(s, 0, 1); // 魏延下 5
-    s = play(s, 0, 4); // 關羽上 8 → 翻魏延
-    expect(s.board[1]!.owner).toBe(0);
-    expect(s.board[4]!.owner).toBe(1);
-  });
-
-  it('孟獲【七擒】被翻後各邊 +1', () => {
-    let s = createGame(['guanyu', ...F], ['menghuo', ...F], 1);
-    s = play(s, 0, 1);
-    s = play(s, 0, 4);
-    expect(s.board[1]!.owner).toBe(0);
-    expect(boardStat(s, 1, 0)).toBe(7);
-  });
-
-  it('袁術【偽帝】讓對手下一張卡 +1', () => {
-    let s = createGame(['yuanshu', ...F], ['liubei', ...F], 0);
-    s = play(s, 0, 0);
-    expect(boardStat(s, 0, 0)).toBe(7);
+describe('基本翻牌', () => {
+  it('點數大於相鄰敵卡才會翻轉', () => {
+    let s = createGame(['zhaoyun', ...W], ['guanyu', 'machao', ...W.slice(2)], 0);
+    s = play(s, 0, 4); // 趙雲上 6
+    s = play(s, 1, 1); // 馬超下 3 < 6，不翻
+    expect(owner(s, 4)).toBe(0);
     s = play(s, 0, 8);
-    expect(boardStat(s, 8, 0)).toBe(6);
+    s = play(s, 0, 7); // 關羽上 8 > 趙雲下 6，翻
+    expect(owner(s, 4)).toBe(1);
+  });
+});
+
+describe('Lv1 技能', () => {
+  it('謙遜：較低的一邊獲勝', () => {
+    let s = createGame(['luxun', ...W], ['diaochan', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 貂蟬左 1 < 陸遜右 6 → 翻
+    expect(owner(s, 0)).toBe(1);
   });
 
-  it('太史慈【酣戰】回合結束時有相鄰敵卡 +1', () => {
-    let s = createGame(['taishici', ...F], ['liubei', ...F], 0);
+  it('抖M：不論點數都會被翻', () => {
+    let s = createGame(['zhoutai', ...W], ['diaochan', ...W], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1);
+    expect(owner(s, 0)).toBe(1);
+  });
+
+  it('伏擊：初次被相鄰敵攻擊時反翻攻擊者', () => {
+    let s = createGame(['panzhang', ...W], [...W, 'zhaoyun'], 0);
     s = play(s, 0, 4);
-    expect(boardStat(s, 4, 0)).toBe(5);
-    s = play(s, 0, 1); // 劉備下 5 vs 太史慈上 5 → 不翻
+    s = play(s, 0, 1); // 趙雲下 6 > 潘璋上 5，但被伏擊
+    expect(owner(s, 1)).toBe(0);
+    expect(owner(s, 4)).toBe(0);
+  });
+
+  it('守隘：登場回合結束時朝向空格的最低邊 +1', () => {
+    let s = createGame(['panzhang', ...W], W.concat('zhaoyun'), 0);
+    s = play(s, 0, 4); // 潘璋 5/4/5/5，右邊最低
+    expect(stats(s, 4)).toEqual([5, 5, 5, 5]);
+  });
+
+  it('反骨：相鄰友軍被翻時跟著倒戈', () => {
+    let s = createGame(['weiyan', 'diaochan', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(2)], 0);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1); // 貂蟬
+    s = play(s, 0, 2); // 關羽左 7 > 貂蟬右 1
+    expect(owner(s, 1)).toBe(1);
+    expect(owner(s, 0)).toBe(1);
+  });
+
+  it('箭矢：穿過空格攻擊', () => {
+    let s = createGame(['huangzhong', ...W], ['diaochan', ...W], 1);
+    s = play(s, 0, 2);
+    s = play(s, 0, 0); // 黃忠右 4 > 貂蟬左 1，中間隔空格
+    expect(owner(s, 2)).toBe(0);
+  });
+
+  it('點破：用敵人最低的邊比點', () => {
+    let s = createGame(['jiangwei', ...W], ['machao', ...W], 1);
+    s = play(s, 0, 1); // 馬超左 8，最低邊 3
+    s = play(s, 0, 0); // 姜維右 5 > 3
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('結姻：自身倒戈，對方下一張牌也倒戈', () => {
+    let s = createGame(['sunshangxiang', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    expect(owner(s, 4)).toBe(1);
+    expect(s.effects[1].nextCardDefects).toBe(true);
+    s = play(s, 0, 0);
+    expect(owner(s, 0)).toBe(0);
+    expect(s.effects[1].nextCardDefects).toBe(false);
+  });
+
+  it('飛矢：周圍無敵人時搶先攻擊進場的敵人', () => {
+    let s = createGame(['zhangren', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4); // 張任上 7
+    s = play(s, 0, 1); // 趙雲下 6 → 被搶先翻轉
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('先驅：己方手牌各邊 +1；天香會擋下敵方的增點', () => {
+    let s = createGame(['guojia', ...W], ['xiaoqiao', ...W], 0);
+    s = play(s, 0, 0);
+    expect(handStat(s.hands[0][0], 0)).toBe(7);
+    s = createGame(['guojia', ...W], ['xiaoqiao', ...W], 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 0);
+    expect(handStat(s.hands[0][0], 0)).toBe(6);
+  });
+
+  it('國色：己方增點多加 1', () => {
+    let s = createGame(['daqiao', 'guojia', ...W.slice(1)], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 6);
+    s = play(s, 0, 0); // 郭嘉先驅 +1，國色再 +1
+    expect(handStat(s.hands[0][0], 0)).toBe(8);
+  });
+
+  it('勇冠：按手牌張數加點，之後己方回合開始扣 1', () => {
+    let s = createGame(['zhangliao', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    expect(boardStat(s, 4, 0)).toBe(7);
+    s = play(s, 0, 0);
     s = play(s, 0, 8);
     expect(boardStat(s, 4, 0)).toBe(6);
   });
 
-  it('馬超【鐵騎】在邊中格 +2', () => {
-    let s = createGame(['machao', ...F], F.concat('simayi'), 0);
-    s = play(s, 0, 1);
-    expect(boardStat(s, 1, 0)).toBe(7);
+  it('叛亂：回合結束時這回合沒翻過敵人就倒戈', () => {
+    let s = createGame(['menghuo', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 4);
+    expect(owner(s, 4)).toBe(1);
+  });
+
+  it('協同：相鄰友軍翻轉敵牌後跟著進攻', () => {
+    let s = createGame(['guanping', 'machao', 'zhaoyun', ...W.slice(2)], ['diaochan', 'diaochan', ...W.slice(1)], 0);
+    s = play(s, 0, 3); // 關平
+    s = play(s, 0, 1); // 貂蟬
+    s = play(s, 0, 8); // 馬超
+    s = play(s, 0, 6); // 貂蟬上 1 < 關平下 3，不翻
+    s = play(s, 0, 0); // 趙雲翻 1 號貂蟬 → 關平跟著攻擊 6 號
+    expect(owner(s, 1)).toBe(0);
+    expect(owner(s, 6)).toBe(0);
+  });
+
+  it('先登、破浪：第一張牌右下 +1；友軍進場再扣 1', () => {
+    let s = createGame(['sunjian', 'machao', ...W.slice(1)], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0); // 孫堅 7/7/7/7，己方第一張 → 右、下 +1
+    expect(stats(s, 0)).toEqual([7, 8, 8, 7]);
+    s = play(s, 0, 6);
+    s = play(s, 0, 8); // 馬超進場 → 孫堅各邊 -1
+    expect(stats(s, 0)).toEqual([6, 7, 7, 6]);
   });
 });
 
 describe('整局', () => {
+  const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
+  const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
+
   it('AI 對 AI 能下完並且總分為 10', () => {
     let s = createGame(P0, P1, 0);
     while (!s.finished) s = applyMove(s, chooseMove(s, 'normal')).state;
@@ -99,9 +193,9 @@ describe('整局', () => {
   });
 
   it('所有卡隨機對局不會出錯', () => {
-    for (let g = 0; g < 30; g++) {
+    for (let g = 0; g < 60; g++) {
       const pick = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.id);
-      let s = createGame(pick(), pick(), (g % 2) as 0 | 1);
+      let s = createGame(pick(), pick(), (g % 2) as Player);
       while (!s.finished) s = applyMove(s, chooseMove(s, 'easy')).state;
       expect(score(s, 0) + score(s, 1)).toBe(10);
     }
