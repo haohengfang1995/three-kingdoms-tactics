@@ -1,12 +1,13 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME, PLAYER_NPCS, SOLDIER } from './engine/cards';
-import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
+import { applyMove, baseStats, boardStat, createGame, openingBonusNotes, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, DeckEntry, Faction, GameEvent, GameState, Player, Stats, Status } from './engine/types';
+import { BONUS_MIN, BONUS_TEXT, bonusTitle, DRAW_FALLBACK_TEXT, factionBonus } from './engine/factions';
 import { activeDeck, deckEntries, deckProblem, fillWithSoldiers, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
-import { CHAPTERS, clearStage, deckLabel, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
+import { CHAPTERS, clearStage, deckLabel, entryOf, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
 const HUMAN: Player = 0;
@@ -322,9 +323,29 @@ function stagePanel(): string {
         <h3>${s.id}<small>${ch.title} · ${DIFF_LABEL[s.difficulty]}</small></h3>
         <p>${esc(s.tip ?? ch.intro)}</p>
         <p class="stage-meta">對手：${esc(deckLabel(s.deck))}</p>
+        ${((b) => (b ? `<p class="stage-meta">對手的陣營加成【${bonusTitle(b)}】：${BONUS_TEXT[b.faction][b.tier]}</p>` : ''))(factionBonus(s.deck.map((e) => entryOf(e).id)))}
         <p class="stage-meta">首次破關：${cleared ? `<s>${reward}</s>（已領取）` : reward}</p>
       </div>
     </section>`;
+}
+
+/** 選將畫面的陣營加成提示：已觸發的效果，或還差幾名 */
+function bonusLine(): string {
+  const counts = new Map<Faction, number>();
+  for (const id of chosen) {
+    const def = CARD_MAP[id];
+    if (!def.npc && def.faction !== 'none') counts.set(def.faction, (counts.get(def.faction) ?? 0) + 1);
+  }
+  const [top, n] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ['none', 0];
+  const b = chosen.length === DECK_SIZE ? factionBonus(chosen) : null;
+  if (b) {
+    const extra = b.faction === 'shu' ? `<small>（${DRAW_FALLBACK_TEXT}）</small>` : '';
+    const hint = b.tier === 'opening' ? `<small>8 名全${FACTION_NAME[b.faction]}會改成終盤加成</small>` : '';
+    return `<p class="bonus-line on">陣營加成【${bonusTitle(b)}】${BONUS_TEXT[b.faction][b.tier]}${extra}${hint}</p>`;
+  }
+  if (top === 'none' || !n) return `<p class="bonus-line">陣營加成：牌組有 ${BONUS_MIN} 名以上同陣營武將時發動（士兵不算）</p>`;
+  const need = Math.max(0, BONUS_MIN - n);
+  return `<p class="bonus-line">陣營加成：${FACTION_NAME[top]} ${n} 名${need ? `，再 ${need} 名${FACTION_NAME[top]}將發動` : '，湊滿 8 張後發動'}</p>`;
 }
 
 function renderMenu() {
@@ -355,7 +376,7 @@ function renderMenu() {
       ${modeTabs}
       ${info}
       <section class="rules">
-        <p>每人帶 8 名武將（不足時可放「士兵」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
+        <p>每人帶 8 名武將（不足時可放「士兵」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。牌組有 5 名以上同陣營武將時有<b>陣營加成</b>，8 名全同陣營則換成另一種加成。</p>
       </section>
       ${mode === 'stage' ? stagePanel() : `<div class="toolbar">
         <div class="seg">
@@ -363,6 +384,7 @@ function renderMenu() {
         </div>
       </div>`}
       <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-soldier">以士兵補滿</button>' : ''}</p>
+      ${bonusLine()}
       <div class="deck">${slots}</div>
       <div class="roster ${rosterOpen ? 'open' : ''}">
         <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
@@ -508,7 +530,7 @@ function startGame() {
   state = createGame(battleDeck(), battleStage ? battleStage.deck : randomDeck(), first);
   selected = null;
   busy = false;
-  logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。'];
+  logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。', ...openingBonusNotes(state)];
   infoText = '點選手牌，再點棋盤空格出牌。';
   anim = { flipped: new Set(), blocked: new Set() };
   renderGame();
@@ -682,7 +704,7 @@ function eventText(e: GameEvent, before: GameState, after: GameState): string | 
     }
     case 'flip': return `${nameAt(e.by)}${e.combo ? '（連鎖）' : ''}翻轉了 ${nameAt(e.cell)}`;
     case 'blocked': return `${nameAt(e.cell)} 受【${e.reason}】保護`;
-    case 'skill': return e.text;
+    case 'skill': return e.player === undefined ? e.text : `${e.player === HUMAN ? '你' : '電腦'}${e.text}`;
     case 'leave': return `${e.name} 離場`;
     case 'summon': return `召喚了 ${e.name}`;
     case 'move': return `${nameAt(e.to)} 從 ${e.from + 1} 號格移到 ${e.to + 1} 號格`;

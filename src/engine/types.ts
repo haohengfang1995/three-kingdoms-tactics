@@ -111,6 +111,8 @@ export interface PlayerEffects {
   tauntBy: number;
   /** 這名玩家這一步結束後再出一次牌（甄姬【洛神】） */
   extraTurn: boolean;
+  /** 陣營加成已經發動過（每局一次，見 factions.ts） */
+  bonusUsed: boolean;
 }
 
 export interface GameState {
@@ -133,7 +135,7 @@ export interface GameState {
 export type GameEvent =
   | { type: 'place'; player: Player; cell: number; uid: number }
   | { type: 'flip'; cell: number; by: number; combo: boolean }
-  | { type: 'skill'; uid: number; text: string }
+  | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }
   | { type: 'summon'; cell: number; uid: number; name: string }
