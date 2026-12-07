@@ -1,0 +1,460 @@
+import './style.css';
+import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
+import { applyMove, boardStat, createGame, handStat, score, SIDES } from './engine/engine';
+import { chooseMove, type Difficulty } from './engine/ai';
+import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player } from './engine/types';
+import { CARD_ART, PORTRAITS } from './ui/portraits';
+import { levelArtOf, levelOf, MAX_LEVEL } from './engine/levels';
+
+const HUMAN: Player = 0;
+const AI: Player = 1;
+const DECK_SIZE = 5;
+
+const app = document.getElementById('app')!;
+
+/** 已設定的武將使用既有頭像，其餘可從 public/portraits 補圖。 */
+const portraitUrl = (id: string) => PORTRAITS[id] ?? `${import.meta.env.BASE_URL}portraits/${id}.png`;
+
+// ───────── 共用：卡片 HTML ─────────
+function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
+  const def = CARD_MAP[card.defId];
+  const base = compareTo ?? def.stats;
+  const v = SIDES.map((sd) => {
+    const d = values[sd] - base[sd];
+    const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
+    return `<span class="v v${sd} ${cls}">${values[sd] === 10 ? 'A' : values[sd]}</span>`;
+  }).join('');
+  return `<div class="card owner-${card.owner} fac-${def.faction} ${extraClass}" data-uid="${card.uid}">
+    ${v}
+    <div class="portrait${cardArt ? ' full-body' : ''}"><img src="${cardArt ?? portraitOverride ?? portraitUrl(def.id)}" alt="" loading="lazy" onerror="this.remove()" /><span>${def.name[0]}</span></div>
+    <div class="name">${def.name}</div>
+    <div class="seal">${FACTION_NAME[def.faction]}</div>
+  </div>`;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+// ───────── 選牌畫面 ─────────
+let chosen: string[] = loadDeck();
+let difficulty: Difficulty = (localGet('difficulty') as Difficulty) || 'normal';
+
+function localGet(k: string): string | null {
+  try { return localStorage.getItem(k); } catch { return null; }
+}
+function localSet(k: string, v: string) {
+  try { localStorage.setItem(k, v); } catch { /* ignore */ }
+}
+function loadDeck(): string[] {
+  try {
+    const d = JSON.parse(localGet('deck') || '[]');
+    if (Array.isArray(d) && d.every((id) => CARD_MAP[id])) return d.slice(0, DECK_SIZE);
+  } catch { /* ignore */ }
+  return [];
+}
+/** 電腦的陣容仍是隨機抽 5 名 */
+const randomDeck = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => c.id);
+
+type FactionFilter = Faction | 'all';
+let rosterOpen = chosen.length < DECK_SIZE;
+let factionFilter: FactionFilter = 'all';
+
+const fakeCard = (id: string): CardInstance => ({ uid: 0, defId: id, owner: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0 });
+const SIDE_LABEL = ['上', '右', '下', '左'];
+
+function rosterRow(def: CardDef): string {
+  const on = chosen.includes(def.id);
+  const full = !on && chosen.length >= DECK_SIZE;
+  const stats = def.stats.map((v, i) => `<span>${SIDE_LABEL[i]}<b>${v === 10 ? 'A' : v}</b></span>`).join('');
+  const total = def.stats.reduce((x, y) => x + y, 0);
+  return `<div class="pick ${on ? 'on' : ''}">
+    <button class="pick-open" data-open="${def.id}" aria-label="查看 ${def.name} 詳情">
+      ${cardHtml(fakeCard(def.id), def.stats)}
+      <div class="pick-text">
+        <div class="pick-head"><b class="pick-name">${def.name}</b><span class="fac fac-${def.faction}">${FACTION_NAME[def.faction]}</span><span class="pick-more">詳情 ›</span></div>
+        <div class="pick-stats">${stats}<span class="sum">總和 ${total}</span></div>
+        <div><span class="stype">${def.skillType}</span><b>【${def.skillName}】</b>${esc(def.skillDesc)}</div>
+      </div>
+    </button>
+    <button class="pick-add ${on ? 'on' : ''}" data-id="${def.id}" ${full ? 'disabled' : ''} aria-pressed="${on}" title="${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}">${on ? '✓' : '＋'}</button>
+  </div>`;
+}
+
+// ───────── 武將詳情（等級瀏覽） ─────────
+let detailId: string | null = null;
+let detailLevel = 1;
+
+const sum = (xs: readonly number[]) => xs.reduce((x, y) => x + y, 0);
+const fmt = (v: number) => (v === 10 ? 'A' : String(v));
+
+function detailHtml(id: string): string {
+  const def = CARD_MAP[id];
+  const lv = detailLevel;
+  const data = levelOf(id, lv);
+  const prev = lv > 1 ? levelOf(id, lv - 1) : null;
+  const on = chosen.includes(id);
+  const full = !on && chosen.length >= DECK_SIZE;
+
+  const dots = Array.from({ length: MAX_LEVEL }, (_, i) => {
+    const l = i + 1;
+    const set = !!levelOf(id, l);
+    return `<button class="lv-dot ${l === lv ? 'on' : ''} ${set ? '' : 'unset'}" data-lv="${l}" aria-label="Lv${l}">Lv${l}</button>`;
+  }).join('');
+
+  let body: string;
+  if (!data) {
+    body = `<div class="detail-card"><div class="card-placeholder">Lv${lv}<br />尚未設定</div></div>
+      <div class="detail-info"><p class="unset-note">這個等級的數值與技能還沒填寫（src/engine/levels.ts）。</p></div>`;
+  } else {
+    const art = levelArtOf(id, lv);
+    const card = art
+      ? cardHtml(fakeCard(id), data.stats, 'big', art.cardArt, prev?.stats ?? data.stats, art.portrait)
+      : cardHtml(fakeCard(id), data.stats, 'big', CARD_ART[id], prev?.stats ?? data.stats);
+    const statRow = data.stats.map((v, i) => {
+      const d = prev ? v - prev.stats[i] : 0;
+      const delta = d > 0 ? `<i class="up">▲${d}</i>` : d < 0 ? `<i class="down">▼${-d}</i>` : '';
+      return `<span>${SIDE_LABEL[i]}<b>${fmt(v)}</b>${delta}</span>`;
+    }).join('');
+    const prevNames = new Set(prev?.skills.map((k) => k.name) ?? []);
+    const skills = data.skills.length
+      ? data.skills.map((k) => {
+          const tag = k.upgraded ? '<span class="tag up">強化</span>' : prev && !prevNames.has(k.name) ? '<span class="tag new">NEW</span>' : '';
+          return `<li>${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${tag}<div>${esc(k.desc)}</div></li>`;
+        }).join('')
+      : '<li class="muted">無技能</li>';
+    body = `<div class="detail-card">${card}</div>
+      <div class="detail-info">
+        <div class="pick-stats detail-stats">${statRow}<span class="sum">總和 ${sum(data.stats)}</span></div>
+        <ul class="skill-list">${skills}</ul>
+      </div>`;
+  }
+
+  const table = Array.from({ length: MAX_LEVEL }, (_, i) => {
+    const l = i + 1;
+    const d = levelOf(id, l);
+    const cells = d ? d.stats.map((v) => `<td>${fmt(v)}</td>`).join('') + `<td>${sum(d.stats)}</td><td>${d.skills.length}</td>` : '<td colspan="6" class="muted">尚未設定</td>';
+    return `<tr class="${l === lv ? 'on' : ''}" data-lv="${l}"><th>Lv${l}</th>${cells}</tr>`;
+  }).join('');
+
+  return `<div class="overlay detail-overlay" id="detail-overlay">
+    <div class="detail" role="dialog" aria-modal="true" aria-label="${def.name} 詳情">
+      <div class="detail-top">
+        <div><b class="pick-name">${def.name}</b> <span class="fac fac-${def.faction}">${FACTION_NAME[def.faction]}</span></div>
+        <button class="ghost small" id="detail-close" aria-label="關閉">✕</button>
+      </div>
+      <div class="lv-nav">
+        <button class="lv-arrow" id="lv-prev" ${lv <= 1 ? 'disabled' : ''} aria-label="上一級">‹</button>
+        <div class="lv-dots">${dots}</div>
+        <button class="lv-arrow" id="lv-next" ${lv >= MAX_LEVEL ? 'disabled' : ''} aria-label="下一級">›</button>
+      </div>
+      <div class="detail-body" id="detail-body">${body}</div>
+      <div class="lv-table-wrap"><table class="lv-table">
+        <thead><tr><th></th><th>上</th><th>右</th><th>下</th><th>左</th><th>總和</th><th>技能</th></tr></thead>
+        <tbody>${table}</tbody>
+      </table></div>
+      <p class="battle-note">對戰目前一律使用 Lv1。</p>
+      <button class="primary detail-pick" id="detail-pick" data-id="${id}" ${full ? 'disabled' : ''}>${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}</button>
+    </div>
+  </div>`;
+}
+
+function setDetailLevel(l: number) {
+  if (!detailId) return;
+  detailLevel = Math.max(1, Math.min(MAX_LEVEL, l));
+  renderMenu();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (!detailId) return;
+  if (e.key === 'ArrowLeft') setDetailLevel(detailLevel - 1);
+  else if (e.key === 'ArrowRight') setDetailLevel(detailLevel + 1);
+  else if (e.key === 'Escape') { detailId = null; renderMenu(); }
+});
+
+function toggleChosen(id: string) {
+  if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
+  else if (chosen.length < DECK_SIZE) chosen = [...chosen, id];
+  else return;
+  localSet('deck', JSON.stringify(chosen));
+}
+
+function renderMenu() {
+  const slots = Array.from({ length: DECK_SIZE }, (_, i) => {
+    const id = chosen[i];
+    if (!id) return `<div class="deck-slot empty">${i + 1}</div>`;
+    return `<button class="deck-slot" data-remove="${id}" title="移除 ${CARD_MAP[id].name}">${cardHtml(fakeCard(id), CARD_MAP[id].stats)}<span class="x">×</span></button>`;
+  }).join('');
+
+  const filters: [FactionFilter, string][] = [['all', '全部'], ['wei', '魏'], ['shu', '蜀'], ['wu', '吳'], ['qun', '群']];
+  const list = CARDS.filter((d) => factionFilter === 'all' || d.faction === factionFilter).map(rosterRow).join('');
+
+  app.innerHTML = `
+    <div class="menu">
+      <header class="title">
+        <h1>九宮三國</h1>
+        <p class="sub">暫定名稱 · 原型 v0.2</p>
+      </header>
+      <section class="rules">
+        <p>雙方輪流把武將放進 3×3 棋盤。新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。</p>
+      </section>
+      <div class="toolbar">
+        <div class="seg">
+          ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
+        </div>
+      </div>
+      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}</p>
+      <div class="deck">${slots}</div>
+      <div class="roster ${rosterOpen ? 'open' : ''}">
+        <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
+          <span>武將一覽 <small>（${CARDS.length} 名）</small></span><span class="caret">▾</span>
+        </button>
+        ${rosterOpen ? `
+        <div class="roster-panel">
+          <div class="seg filters">${filters.map(([f, label]) => `<button data-fac="${f}" class="${f === factionFilter ? 'on' : ''}">${label}</button>`).join('')}</div>
+          <div class="pick-list">${list}</div>
+        </div>` : ''}
+      </div>
+      ${detailId ? detailHtml(detailId) : ''}
+      <div class="start-bar">
+        <button class="primary" id="start" ${chosen.length === DECK_SIZE ? '' : 'disabled'}>${chosen.length === DECK_SIZE ? '出陣' : `還差 ${DECK_SIZE - chosen.length} 名`}</button>
+      </div>
+    </div>`;
+
+  const rerender = () => {
+    const y = window.scrollY;
+    renderMenu();
+    window.scrollTo(0, y);
+  };
+
+  app.querySelectorAll<HTMLButtonElement>('.pick-add').forEach((b) =>
+    b.addEventListener('click', () => {
+      toggleChosen(b.dataset.id!);
+      rerender();
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) =>
+    b.addEventListener('click', () => {
+      detailId = b.dataset.open!;
+      detailLevel = 1;
+      rerender();
+    }),
+  );
+  if (detailId) bindDetail(rerender);
+  app.querySelectorAll<HTMLButtonElement>('[data-remove]').forEach((b) =>
+    b.addEventListener('click', () => {
+      chosen = chosen.filter((x) => x !== b.dataset.remove);
+      localSet('deck', JSON.stringify(chosen));
+      rerender();
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-fac]').forEach((b) =>
+    b.addEventListener('click', () => {
+      factionFilter = b.dataset.fac as FactionFilter;
+      rerender();
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-diff]').forEach((b) =>
+    b.addEventListener('click', () => {
+      difficulty = b.dataset.diff as Difficulty;
+      localSet('difficulty', difficulty);
+      rerender();
+    }),
+  );
+  app.querySelector('#roster-toggle')!.addEventListener('click', () => {
+    rosterOpen = !rosterOpen;
+    rerender();
+  });
+  app.querySelector('#start')!.addEventListener('click', () => {
+    localSet('deck', JSON.stringify(chosen));
+    startGame();
+  });
+}
+
+function bindDetail(rerender: () => void) {
+  const overlay = app.querySelector<HTMLElement>('#detail-overlay')!;
+  const close = () => { detailId = null; rerender(); };
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+  app.querySelector('#detail-close')!.addEventListener('click', close);
+  app.querySelector('#lv-prev')!.addEventListener('click', () => setDetailLevel(detailLevel - 1));
+  app.querySelector('#lv-next')!.addEventListener('click', () => setDetailLevel(detailLevel + 1));
+  overlay.querySelectorAll<HTMLElement>('[data-lv]').forEach((el) =>
+    el.addEventListener('click', () => setDetailLevel(Number(el.dataset.lv))),
+  );
+  app.querySelector('#detail-pick')!.addEventListener('click', () => {
+    toggleChosen(detailId!);
+    rerender();
+  });
+  // 手機左右滑動切換等級
+  const body = app.querySelector<HTMLElement>('#detail-body')!;
+  let x0: number | null = null;
+  body.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  body.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (dx > 40) setDetailLevel(detailLevel - 1);
+    else if (dx < -40) setDetailLevel(detailLevel + 1);
+  });
+}
+
+// ───────── 對戰畫面 ─────────
+let state: GameState;
+let selected: number | null = null;
+let busy = false;
+let infoText = '';
+let logLines: string[] = [];
+let anim: { placed?: number; flipped: Set<number>; blocked: Set<number> } = { flipped: new Set(), blocked: new Set() };
+let aiPreview: number | null = null;
+
+function startGame() {
+  const first = (Math.random() < 0.5 ? 0 : 1) as Player;
+  state = createGame(chosen, randomDeck(), first);
+  selected = null;
+  busy = false;
+  logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。'];
+  infoText = '點選手牌，再點棋盤空格出牌。';
+  anim = { flipped: new Set(), blocked: new Set() };
+  renderGame();
+  if (state.turn === AI) aiTurn();
+}
+
+function describe(card: CardInstance): string {
+  const def = CARD_MAP[card.defId];
+  return `<b>${def.name}</b>（${FACTION_NAME[def.faction]}）<span class="stype">${def.skillType}</span>【${def.skillName}】${esc(def.skillDesc)}`;
+}
+
+function pendingNote(n: number): string {
+  if (!n) return '';
+  return `　<span class="${n < 0 ? 'warn' : 'buff'}">（你下一張卡各邊 ${n > 0 ? '+' : ''}${n}）</span>`;
+}
+
+function handRow(p: Player): string {
+  return state.hands[p]
+    .map((c, i) => {
+      const vals = SIDES.map((sd) => handStat(c, sd));
+      const cls = [p === HUMAN && selected === i ? 'selected' : '', p === AI && aiPreview === i ? 'selected' : ''].join(' ');
+      return `<button class="slot hand-${p}" data-hand="${i}" data-p="${p}">${cardHtml(c, vals, cls)}</button>`;
+    })
+    .join('');
+}
+
+function renderGame() {
+  const s0 = score(state, HUMAN);
+  const s1 = score(state, AI);
+  const cells = state.board
+    .map((c, i) => {
+      if (!c) {
+        const can = !busy && state.turn === HUMAN && selected !== null;
+        return `<button class="cell ${can ? 'target' : ''}" data-cell="${i}"></button>`;
+      }
+      const vals = SIDES.map((sd) => boardStat(state, i, sd));
+      const cls = [anim.placed === i ? 'placed' : '', anim.flipped.has(i) ? 'flip' : '', anim.blocked.has(i) ? 'blocked' : ''].join(' ');
+      return `<button class="cell" data-cell="${i}">${cardHtml(c, vals, cls, CARD_ART[c.defId])}</button>`;
+    })
+    .join('');
+
+  const turnLabel = state.finished ? '對局結束' : state.turn === HUMAN ? '你的回合' : '電腦思考中…';
+
+  app.innerHTML = `
+    <div class="game">
+      <div class="bar top">
+        <button class="ghost small" id="back">← 選將</button>
+        <span class="who ai">電腦 <b>${s1}</b></span>
+      </div>
+      <div class="hand ai-hand">${handRow(AI)}</div>
+      <div class="turn ${state.turn === HUMAN ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(state.pendingMod[HUMAN])}</div>
+      <div class="board">${cells}</div>
+      <div class="info">${infoText}</div>
+      <div class="hand my-hand">${handRow(HUMAN)}</div>
+      <div class="bar bottom">
+        <span class="who me">你 <b>${s0}</b></span>
+        <span class="log">${esc(logLines[logLines.length - 1] || '')}</span>
+      </div>
+      ${state.finished ? resultOverlay(s0, s1) : ''}
+    </div>`;
+
+  app.querySelector('#back')!.addEventListener('click', renderMenu);
+  app.querySelectorAll<HTMLButtonElement>('.slot').forEach((b) =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.hand);
+      const p = Number(b.dataset.p) as Player;
+      const card = state.hands[p][i];
+      infoText = describe(card);
+      if (p === HUMAN && !busy && state.turn === HUMAN) selected = selected === i ? null : i;
+      clearAnim();
+      renderGame();
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('.cell').forEach((b) =>
+    b.addEventListener('click', () => {
+      const i = Number(b.dataset.cell);
+      const c = state.board[i];
+      if (c) {
+        infoText = describe(c);
+        clearAnim();
+        renderGame();
+        return;
+      }
+      if (busy || state.turn !== HUMAN || selected === null) return;
+      doMove(selected, i);
+    }),
+  );
+  app.querySelector('#again')?.addEventListener('click', startGame);
+  app.querySelector('#menu')?.addEventListener('click', renderMenu);
+}
+
+function clearAnim() {
+  anim = { flipped: new Set(), blocked: new Set() };
+}
+
+function resultOverlay(s0: number, s1: number): string {
+  const r = s0 > s1 ? ['勝', 'win'] : s0 < s1 ? ['敗', 'lose'] : ['和', 'draw'];
+  return `<div class="overlay"><div class="result ${r[1]}">
+    <div class="big">${r[0]}</div>
+    <p>你 ${s0} : ${s1} 電腦</p>
+    <div class="row"><button class="primary" id="again">再來一局</button><button class="ghost" id="menu">換武將</button></div>
+  </div></div>`;
+}
+
+function eventText(e: GameEvent, before: GameState, after: GameState): string | null {
+  const nameAt = (cell: number) => CARD_MAP[after.board[cell]!.defId].name;
+  switch (e.type) {
+    case 'place': return `${e.player === HUMAN ? '你' : '電腦'}打出 ${nameAt(e.cell)}`;
+    case 'flip': return `${nameAt(e.by)}${e.combo ? '（連鎖）' : ''}翻轉了 ${nameAt(e.cell)}`;
+    case 'blocked': return `${CARD_MAP[before.board[e.cell]?.defId ?? after.board[e.cell]!.defId].name} 受【${e.reason}】保護`;
+    case 'skill': return e.text;
+  }
+}
+
+function doMove(handIndex: number, cell: number) {
+  const before = state;
+  const { state: next, events } = applyMove(state, { handIndex, cell });
+  state = next;
+  selected = null;
+  aiPreview = null;
+  anim = { placed: cell, flipped: new Set(), blocked: new Set() };
+  for (const e of events) {
+    if (e.type === 'flip') anim.flipped.add(e.cell);
+    if (e.type === 'blocked') anim.blocked.add(e.cell);
+  }
+  const texts = events.map((e) => eventText(e, before, next)).filter((t): t is string => !!t);
+  logLines.push(...texts);
+  infoText = texts.slice(1).join('；') || texts[0] || '';
+  renderGame();
+  if (!state.finished && state.turn === AI) aiTurn();
+}
+
+function aiTurn() {
+  busy = true;
+  renderGame();
+  setTimeout(() => {
+    const move = chooseMove(state, difficulty);
+    aiPreview = move.handIndex;
+    renderGame();
+    setTimeout(() => {
+      busy = false;
+      doMove(move.handIndex, move.cell);
+    }, 450);
+  }, 550);
+}
+
+renderMenu();

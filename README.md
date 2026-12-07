@@ -1,0 +1,42 @@
+# 九宮三國
+
+這是我自己的個人原創 side project，目前是以 TypeScript 和 Vite 開發的九宮格卡牌網頁原型。玩家選五名武將，在 3×3 棋盤上與電腦對戰，以四邊點數爭奪格子。
+
+## 啟動
+
+```sh
+npm ci
+npm run dev
+```
+
+開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。
+
+## 目前功能
+
+- 可選 77 名武將（魏 19、蜀 21、吳 19、群 18），依陣營篩選、編成五張牌，並在瀏覽器保存陣容及難度。
+- 單人對戰有簡單、普通、困難三種 AI 難度。棋盤填滿後，以場上己方卡與剩餘手牌的合計分數判定勝負。
+- 武將一覽提供 Lv1～Lv5 的點數、技能與造型查閱。Lv2～Lv5 共有 278 筆已設定，另有 30 筆尚未設定。12 名武將的詳情卡圖會從 Lv2 換成另一個造型。
+- 武將一覽的技能和實際對戰技能分開管理。對戰目前使用 `cards.ts` 的基礎設定與 `engine.ts` 已實作的技能。升等、切換對戰等級、線上對戰及演義關卡尚未實作。
+
+## 開發入口
+
+| 要調整的內容 | 檔案 |
+| --- | --- |
+| 選將、武將一覽與對戰畫面 | [src/main.ts](src/main.ts)、[src/style.css](src/style.css) |
+| 可選武將、對戰基礎點數與技能 | [src/engine/cards.ts](src/engine/cards.ts) |
+| 翻牌、技能觸發與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
+| AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
+| 武將一覽的等級資料與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
+| 未知參考技能 ID 的原創顯示補案 | [src/engine/level-skill-supplements.ts](src/engine/level-skill-supplements.ts) |
+| 頭像及全身卡圖對應 | [src/ui/portraits.ts](src/ui/portraits.ts) |
+
+## 參考資料與素材
+
+《反轉三國》是這個 side project 的參考作品。文件中引用的版本、卡牌數值與技能紀錄屬於研究資料。武將一覽會讀取其中的技能摘要，48 個缺乏可讀說明的參考 ID 則由本專案提供原創補案。這些顯示資料不會自動成為對戰效果。
+
+目前原型使用的本機圖片包含來自參考作品的素材。程式、介面與專案規則由本專案獨立實作。參考素材的來源與授權需與專案的原創程式分開辨識。
+
+- [遊戲設計與對戰結算](docs/game-design.md)
+- [武將技能缺漏及原創補案](docs/武將技能缺漏清單.md)
+- [《反轉三國》2.0 參考技能與點數表](docs/allskills.md)
+- [《反轉三國》2.0 參考卡池索引](docs/反轉三國-2.0-卡牌數值索引.md)
