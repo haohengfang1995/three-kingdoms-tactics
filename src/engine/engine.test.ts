@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, boardStat, createGame, handStat, hasStatus, score, skillIdsOf, makeCard } from './engine';
+import { applyMove, boardStat, createGame, DECK_SIZE, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
 import { chooseMove } from './ai';
 import { CARDS } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
@@ -423,6 +423,76 @@ describe('亂數、離場與分身', () => {
   });
 });
 
+describe('牌組、牌庫與暗牌', () => {
+  const EIGHT = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo', 'zhaoyun', 'guanyu', 'machao'];
+  /** 指定雙方手牌與牌庫（不洗牌） */
+  function setup(hand0: string[], pile0: string[], hand1: string[], pile1: string[], first: Player) {
+    const s = createGame(hand0, hand1, first);
+    s.piles = [pile0.map((id) => makeCard(id, 0)), pile1.map((id) => makeCard(id, 1))];
+    return s;
+  }
+
+  it('8 張牌組：發 5 張手牌，3 張進牌庫，名單公開', () => {
+    const s = createGame(EIGHT, EIGHT, 0, 3);
+    expect(DECK_SIZE).toBe(8);
+    expect(s.hands[0].length).toBe(5);
+    expect(s.piles[0].length).toBe(3);
+    expect(s.decklists[1]).toEqual(EIGHT);
+    expect([...s.hands[0], ...s.piles[0]].map((c) => c.defId).sort()).toEqual([...EIGHT].sort());
+    expect(createGame(EIGHT, EIGHT, 0, 3).hands[0].map((c) => c.defId)).toEqual(s.hands[0].map((c) => c.defId));
+  });
+
+  it('玩家視角看不到對手手牌與牌庫，也拿不到亂數種子', () => {
+    const s = createGame(EIGHT, EIGHT, 0, 3);
+    const v = viewFor(s, 0);
+    expect(v.hands[0].every((c) => !c.hidden)).toBe(true);
+    expect(v.hands[1].every((c) => c.hidden && c.defId === '')).toBe(true);
+    expect([...v.piles[0], ...v.piles[1]].every((c) => c.hidden)).toBe(true);
+    expect(v.rng).toBe(0);
+  });
+
+  it('占星：看見對手手牌', () => {
+    let s = createGame(['zhugeliang', ...W], ['zhaoyun', ...W], 0);
+    s = play(s, 0, 0);
+    expect(viewFor(s, 0).hands[1].every((c) => !c.hidden)).toBe(true);
+    expect(viewFor(s, 1).hands[0].every((c) => c.hidden)).toBe(true);
+  });
+
+  it('魏王：回合結束時每有一名相鄰魏將抽一張；手牌上限 5', () => {
+    let s = setup(['xuchu', 'xiahoudun', 'caocao', ...W.slice(2)], ['zhaoyun', 'zhaoyun', 'zhaoyun'], W.concat('zhaoyun'), [], 0);
+    s = play(s, 0, 0); // 許褚
+    s = play(s, 0, 8);
+    s = play(s, 0, 2); // 夏侯惇
+    s = play(s, 0, 6);
+    s.hands[0].push(makeCard('zhaoyun', 0), makeCard('zhaoyun', 0)); // 手牌 5 張
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 1 }); // 曹操，相鄰 2 名魏將
+    expect(events).toContainEqual({ type: 'draw', player: 0, count: 1 });
+    expect(state.hands[0].length).toBe(5);
+    expect(state.piles[0].length).toBe(2);
+  });
+
+  it('持璽：翻轉相鄰友軍，抽同數量的群雄牌', () => {
+    let s = setup(['zhaoyun', 'yuanshu', ...W.slice(1)], ['zhaoyun', 'lvbu'], W.concat('zhaoyun'), [], 0);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4); // 袁術
+    expect(owner(s, 1)).toBe(1);
+    expect(s.hands[0].map((c) => c.defId)).toContain('lvbu');
+    expect(s.piles[0].map((c) => c.defId)).toEqual(['zhaoyun']);
+  });
+
+  it('登殿：結束時手握 5 張群雄牌，全部敵軍換邊', () => {
+    const qun = ['lvbu', 'huatuo', 'dongzhuo', 'zhangjiao', 'gaoshun', 'huaxiong'];
+    const s = createGame([], ['zhaoyun'], 0);
+    s.hands[0] = qun.map((id) => makeCard(id, 0)); // 6 張手牌
+    s.board[0] = makeCard('yuanshu', 0);
+    for (let i = 1; i < 8; i++) s.board[i] = makeCard('zhaoyun', 1);
+    const next = play(s, 0, 8); // 呂布放 8，手上留 5 張群雄
+    expect(next.finished).toBe(true);
+    expect(next.board.every((c) => c!.owner === 0)).toBe(true);
+  });
+});
+
 describe('整局', () => {
   const P0 = ['caocao', 'liubei', 'sunquan', 'lvbu', 'huatuo'];
   const P1 = ['simayi', 'guanyu', 'zhouyu', 'diaochan', 'yuanshao'];
@@ -442,7 +512,7 @@ describe('整局', () => {
 
   it('所有卡隨機對局不會出錯', () => {
     for (let g = 0; g < 80; g++) {
-      const pick = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.id);
+      const pick = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => c.id);
       finish(createGame(pick(), pick(), (g % 2) as Player, g + 1), 'easy');
     }
   });

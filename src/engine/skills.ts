@@ -1,6 +1,6 @@
 import { CARD_MAP } from './cards';
 import { adjacentCells, CORNERS, neighbor, other, SIDES, sideToward } from './board';
-import type { CardInstance, GameState, Player, Side, Status, StatusKind } from './types';
+import type { CardInstance, Faction, GameState, Player, Side, Status, StatusKind } from './types';
 
 /*
  * 技能註冊表：以參考技能 ID（docs/allskills.md、level-skill-supplements.ts）對應效果。
@@ -52,6 +52,8 @@ export interface SkillContext {
   summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null;
   /** 把牌變成另一名武將（重設增減與狀態） */
   transform(card: CardInstance, defId: string, level: number): void;
+  /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
+  draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
   /** 把場上的牌收回某玩家手中（重設增減與狀態） */
   returnToHand(cell: number, player: Player): void;
   /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo。回傳被翻轉的格子 */
@@ -99,6 +101,8 @@ export interface SkillHandler {
   onAllyFlipped?(ctx: SkillContext, cell: number, flippedCell: number, to: Player): void;
   /** 相鄰友軍主動比點並翻轉其他牌之後 */
   onAllyFlips?(ctx: SkillContext, cell: number, allyCell: number): void;
+  /** 對局結束前 */
+  onGameEnd?(ctx: SkillContext, cell: number): void;
   /** 光環：在場時改變任何一次點數調整 */
   adjustAura?(holder: CardInstance, target: CardInstance, delta: number): number;
 }
@@ -180,9 +184,69 @@ function twin(id: string, to: string, toName: string): SkillHandler {
   };
 }
 
+/** 魏王、蜀王、吳王：己方回合結束時，每有一名相鄰的己方同陣營武將就抽一張牌 */
+function king(id: string, name: string, faction: Faction): SkillHandler {
+  return {
+    name,
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const n = ownersAround(ctx, cell, me.owner).filter((a) => CARD_MAP[cardAt(ctx, a)!.defId].faction === faction).length;
+      if (!n) return;
+      const got = ctx.draw(me.owner, n);
+      ctx.say(me, id, got ? `相鄰 ${n} 名同陣營友軍，抽 ${got} 張` : `相鄰 ${n} 名同陣營友軍，但手牌已滿或牌庫已空`);
+    },
+  };
+}
+
+const isQun = (card: CardInstance) => CARD_MAP[card.defId].faction === 'qun';
+
 // ───────── 技能 ─────────
 
 export const SKILLS: Record<string, SkillHandler> = {
+
+  // ── 第 4 批：牌庫與抽牌、暗牌 ──
+
+  '1521': king('1521', '魏王', 'wei'),
+  '1522': king('1522', '蜀王', 'shu'),
+  '1523': king('1523', '吳王', 'wu'),
+
+  // 占星：入場時可看見對手手牌
+  '1171': {
+    name: '占星',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const hand = ctx.s.hands[other(me.owner)];
+      for (const c of hand) c.revealed = true;
+      if (hand.length) ctx.say(me, '1171', `看見對手 ${hand.length} 張手牌`);
+    },
+  },
+
+  // 持璽：己方回合收尾時，翻轉身邊友軍，依翻面數抽相同張數的群雄牌
+  '1966': {
+    name: '持璽',
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const allies = ownersAround(ctx, cell, me.owner);
+      if (!allies.length) return;
+      let n = 0;
+      for (const a of allies) if (ctx.flip(a, other(me.owner), cell)) n++;
+      const got = n ? ctx.draw(me.owner, n, isQun) : 0;
+      ctx.say(me, '1966', `翻轉 ${n} 名相鄰友軍，抽 ${got} 張群雄牌`);
+    },
+  },
+
+  // 登殿：對局結束前持有五張群雄手牌時，全部敵軍換邊
+  '1968': {
+    name: '登殿',
+    onGameEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ctx.s.hands[me.owner].filter(isQun).length < 5) return;
+      ctx.say(me, '1968', '手握五張群雄牌，全部敵軍換邊');
+      ctx.s.board.forEach((c, i) => {
+        if (c && c.owner !== me.owner) ctx.flip(i, me.owner, cell);
+      });
+    },
+  },
 
   // ── 第 3 批：亂數、離場、分身 ──
 

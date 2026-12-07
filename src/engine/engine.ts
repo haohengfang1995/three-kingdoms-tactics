@@ -20,7 +20,9 @@ import type { CardInstance, GameEvent, GameState, Move, Player, PlayerEffects, S
  * 不擋倒戈（結姻、反骨、叛亂）。
  *
  * 離場：牌離開棋盤後不回手牌、不計分，格子重新變空。分身在任何翻面前消失。
- * 結束：9 格填滿，或雙方都沒有手牌。只有一方沒手牌時，由另一方連續出牌。
+ * 牌組：8 張，開局隨機發 5 張為手牌，其餘為牌庫。不自動抽牌，只能靠技能抽；手牌上限 5 張，
+ * 手牌滿時抽牌不生效，牌留在牌庫。牌組名單公開，手牌與牌庫內容不公開（viewFor）。
+ * 結束：9 格填滿，或雙方都沒有手牌。只有一方沒手牌時，由另一方連續出牌。結束前發動終局技能（登殿）。
  * 亂數：GameState.rng 帶種子，同一個狀態與出牌必定得到同樣結果。
  */
 
@@ -97,16 +99,54 @@ export function nextRandom(s: GameState): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
+export const DECK_SIZE = 8;
+export const HAND_SIZE = 5;
+export const HAND_LIMIT = 5;
+
+/**
+ * 建立對局。牌組超過 5 張時洗牌後發 5 張，其餘進牌庫；5 張以下全部當手牌並保留順序。
+ */
 export function createGame(deck0: string[], deck1: string[], first: Player, seed = Math.floor(Math.random() * 2 ** 31)): GameState {
-  return {
+  const s: GameState = {
     rng: seed,
     board: Array(9).fill(null),
-    hands: [deck0.map((id) => makeCard(id, 0)), deck1.map((id) => makeCard(id, 1))],
+    hands: [[], []],
+    piles: [[], []],
+    decklists: [[...deck0], [...deck1]],
     turn: first,
     turnNo: 0,
     effects: [noEffects(), noEffects()],
     finished: false,
   };
+  ([deck0, deck1] as const).forEach((deck, p) => {
+    const cards = deck.map((id) => makeCard(id, p as Player));
+    if (cards.length > HAND_SIZE) {
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = Math.floor(nextRandom(s) * (i + 1));
+        [cards[i], cards[j]] = [cards[j], cards[i]];
+      }
+    }
+    s.hands[p] = cards.slice(0, HAND_SIZE);
+    s.piles[p] = cards.slice(HAND_SIZE);
+  });
+  return s;
+}
+
+const HIDDEN = (uid: number, owner: Player): CardInstance => ({
+  uid, defId: '', level: 1, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [], hidden: true,
+});
+
+/**
+ * 玩家 p 看得到的狀態：對手手牌（除非被占星看見）與雙方牌庫換成看不到內容的牌，亂數種子歸零。
+ * 線上對戰時伺服器只送這份給玩家。
+ */
+export function viewFor(s: GameState, p: Player): GameState {
+  const v = cloneState(s);
+  const foe = other(p);
+  v.hands[foe] = v.hands[foe].map((c) => (c.revealed ? c : HIDDEN(c.uid, foe)));
+  v.piles = [v.piles[0].map((c) => HIDDEN(c.uid, 0)), v.piles[1].map((c) => HIDDEN(c.uid, 1))];
+  v.rng = 0;
+  return v;
 }
 
 export function cloneState(s: GameState): GameState {
@@ -119,6 +159,8 @@ export function cloneState(s: GameState): GameState {
   return {
     board: s.board.map((c) => (c ? cc(c) : null)),
     hands: [s.hands[0].map(cc), s.hands[1].map(cc)],
+    piles: [s.piles[0].map(cc), s.piles[1].map(cc)],
+    decklists: s.decklists,
     turn: s.turn,
     turnNo: s.turnNo,
     effects: [{ ...s.effects[0] }, { ...s.effects[1] }],
@@ -259,6 +301,22 @@ class Resolver implements SkillContext {
     card.level = level;
     card.placedAt = this.s.turnNo;
     delete card.token;
+  }
+
+  /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
+  draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number {
+    const pile = this.s.piles[player];
+    let count = 0;
+    while (count < n && this.s.hands[player].length < HAND_LIMIT) {
+      const i = filter ? pile.findIndex(filter) : 0;
+      if (i < 0 || i >= pile.length) break;
+      const [card] = pile.splice(i, 1);
+      card.owner = player;
+      this.s.hands[player].push(card);
+      count++;
+    }
+    if (count) this.events.push({ type: 'draw', player, count });
+    return count;
   }
 
   returnToHand(cell: number, player: Player) {
@@ -489,6 +547,9 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
 
   s.turnNo++;
   s.finished = s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
+  if (s.finished) {
+    for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
+  }
   // 只有一方沒有手牌時，由另一方繼續出牌
   s.turn = s.hands[other(p)].length ? other(p) : p;
   return { state: s, events };

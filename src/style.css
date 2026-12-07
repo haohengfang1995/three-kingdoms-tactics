@@ -122,7 +122,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .primary { background: var(--gold); color: var(--ink); font-weight: 800; border-radius: 10px; padding: 12px 28px; font-size: 1.05rem; letter-spacing: 0.2em; }
 .count { margin: 8px 0; font-size: 0.9rem; opacity: 0.85; }
 .count .hint { margin-left: 8px; font-size: 0.75rem; opacity: 0.6; }
-.deck { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 12px; }
+.deck { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
 .deck-slot { position: relative; display: block; }
 .deck-slot.empty { aspect-ratio: 4 / 5; border-radius: 8%; border: 2px dashed rgba(239, 228, 204, 0.25); display: grid; place-items: center; font-family: var(--serif); font-size: 1.2rem; opacity: 0.5; }
 .deck-slot .x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg2); border: 1px solid rgba(239, 228, 204, 0.5); display: grid; place-items: center; font-size: 0.8rem; line-height: 1; }
@@ -170,6 +170,11 @@ button:disabled { opacity: 0.4; cursor: default; }
 .ai-hand .card { transform: scale(0.88); }
 .ai-hand .card.selected { transform: scale(0.95); }
 .slot { display: block; }
+.card.back { display: grid; place-items: center; background: repeating-linear-gradient(45deg, var(--foe-dark) 0 6px, var(--foe) 6px 12px); }
+.card.back span { font-family: var(--serif); font-weight: 900; font-size: 40cqw; color: rgba(239, 228, 204, 0.6); }
+.who small { margin-left: 6px; font-size: 0.7rem; opacity: 0.7; font-weight: 400; }
+.decklist { font-size: 0.72rem; opacity: 0.85; max-width: 55%; }
+.decklist summary { cursor: pointer; }
 
 .turn { text-align: center; font-size: 0.9rem; padding: 2px; }
 .turn.mine { color: var(--gold); font-weight: 700; }

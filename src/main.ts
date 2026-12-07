@@ -1,6 +1,6 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
-import { applyMove, baseStats, boardStat, createGame, handStat, score, SIDES } from './engine/engine';
+import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player, Status } from './engine/types';
@@ -9,7 +9,6 @@ import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels
 
 const HUMAN: Player = 0;
 const AI: Player = 1;
-const DECK_SIZE = 5;
 
 const app = document.getElementById('app')!;
 
@@ -67,7 +66,7 @@ function loadDeck(): string[] {
   } catch { /* ignore */ }
   return [];
 }
-/** 電腦的陣容仍是隨機抽 5 名 */
+/** 電腦的陣容隨機抽 8 名，不重複 */
 const randomDeck = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => c.id);
 
 type FactionFilter = Faction | 'all';
@@ -222,7 +221,7 @@ function renderMenu() {
         <p class="sub">暫定名稱 · 原型 v0.2</p>
       </header>
       <section class="rules">
-        <p>雙方輪流把武將放進 3×3 棋盤。新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。</p>
+        <p>每人帶 8 名武將，開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
       </section>
       <div class="toolbar">
         <div class="seg">
@@ -362,8 +361,12 @@ function pendingNote(p: Player): string {
 }
 
 function handRow(p: Player): string {
-  return state.hands[p]
+  return viewFor(state, HUMAN).hands[p]
     .map((c, i) => {
+      if (c.hidden) {
+        const cls = p === AI && aiPreview === i ? 'selected' : '';
+        return `<button class="slot hand-${p}" data-hand="${i}" data-p="${p}"><div class="card back owner-${p} ${cls}"><span>?</span></div></button>`;
+      }
       const vals = SIDES.map((sd) => handStat(c, sd));
       const cls = [p === HUMAN && selected === i ? 'selected' : '', p === AI && aiPreview === i ? 'selected' : ''].join(' ');
       return `<button class="slot hand-${p}" data-hand="${i}" data-p="${p}">${cardHtml(c, vals, cls)}</button>`;
@@ -392,7 +395,8 @@ function renderGame() {
     <div class="game">
       <div class="bar top">
         <button class="ghost small" id="back">← 選將</button>
-        <span class="who ai">電腦 <b>${s1}</b></span>
+        <details class="decklist"><summary>電腦的牌組</summary>${state.decklists[AI].map((id) => CARD_MAP[id].name).join('、')}</details>
+        <span class="who ai">電腦 <b>${s1}</b><small>牌庫 ${state.piles[AI].length}</small></span>
       </div>
       <div class="hand ai-hand">${handRow(AI)}</div>
       <div class="turn ${state.turn === HUMAN ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(HUMAN)}</div>
@@ -400,7 +404,7 @@ function renderGame() {
       <div class="info">${infoText}</div>
       <div class="hand my-hand">${handRow(HUMAN)}</div>
       <div class="bar bottom">
-        <span class="who me">你 <b>${s0}</b></span>
+        <span class="who me">你 <b>${s0}</b><small>牌庫 ${state.piles[HUMAN].length}</small></span>
         <span class="log">${esc(logLines[logLines.length - 1] || '')}</span>
       </div>
       ${state.finished ? resultOverlay(s0, s1) : ''}
@@ -411,8 +415,8 @@ function renderGame() {
     b.addEventListener('click', () => {
       const i = Number(b.dataset.hand);
       const p = Number(b.dataset.p) as Player;
-      const card = state.hands[p][i];
-      infoText = describe(card);
+      const card = viewFor(state, HUMAN).hands[p][i];
+      infoText = card.hidden ? '對手的手牌，看不到內容。' : describe(card);
       if (p === HUMAN && !busy && state.turn === HUMAN) selected = selected === i ? null : i;
       clearAnim();
       renderGame();
@@ -464,6 +468,7 @@ function eventText(e: GameEvent, before: GameState, after: GameState): string | 
     case 'skill': return e.text;
     case 'leave': return `${e.name} 離場`;
     case 'summon': return `召喚了 ${e.name}`;
+    case 'draw': return `${e.player === HUMAN ? '你' : '電腦'}從牌庫抽了 ${e.count} 張`;
   }
 }
 

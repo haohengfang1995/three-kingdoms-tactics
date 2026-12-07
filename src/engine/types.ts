@@ -37,6 +37,10 @@ export interface CardInstance {
   statuses: Status[];
   /** 召喚出來的分身：翻面前會消失 */
   token?: boolean;
+  /** 手牌已被對手看見（占星） */
+  revealed?: boolean;
+  /** 玩家視角中看不到內容的牌（對手手牌、牌庫）；defId 為空字串 */
+  hidden?: boolean;
 }
 
 /**
@@ -79,6 +83,10 @@ export interface PlayerEffects {
 export interface GameState {
   board: (CardInstance | null)[];
   hands: [CardInstance[], CardInstance[]];
+  /** 牌庫：開局發完手牌剩下的牌，順序不公開，只能靠技能抽 */
+  piles: [CardInstance[], CardInstance[]];
+  /** 雙方的牌組名單（公開） */
+  decklists: [string[], string[]];
   turn: Player;
   /** 已下的步數 */
   turnNo: number;
@@ -95,7 +103,8 @@ export type GameEvent =
   | { type: 'skill'; uid: number; text: string }
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }
-  | { type: 'summon'; cell: number; uid: number; name: string };
+  | { type: 'summon'; cell: number; uid: number; name: string }
+  | { type: 'draw'; player: Player; count: number };
 
 export interface Move {
   handIndex: number;
