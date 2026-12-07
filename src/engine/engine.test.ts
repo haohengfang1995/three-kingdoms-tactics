@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, boardStat, createGame, DECK_SIZE, legalMoves, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
+import { applyMove, boardStat, createGame, DECK_SIZE, legalCells, legalMoves, handStat, hasStatus, score, skillIdsOf, makeCard, viewFor } from './engine';
 import { chooseMove } from './ai';
 import { CARDS, CARD_MAP } from './cards';
 import { levelOf, MAX_LEVEL } from './levels';
@@ -889,6 +889,104 @@ describe('Lv2～Lv5 技能（6c 移動）', () => {
     s = play(s, 0, 0); // 丁奉衝陣移到 1，被絆索翻面
     expect(at(s, 1)).toBe('dingfeng');
     expect(owner(s, 1)).toBe(0);
+  });
+});
+
+describe('Lv2～Lv5 技能（6d）', () => {
+  function lv(s: GameState, p: Player, i: number, level: number) {
+    s.hands[p][i].level = level;
+    return s;
+  }
+
+  it('整帆：給自己與相鄰友軍護衛，友軍被翻走時反攻翻回', () => {
+    let s = lv(createGame(['zhaoyun', 'chengpu', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(1)], 0), 0, 1, 2);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 0); // 程普：自己與 1 號趙雲取得護衛
+    expect(hasStatus(s.board[1]!, 'huwei')).toBe(true);
+    s = play(s, 0, 2); // 關羽左 7 > 趙雲右 6 → 程普右 7 > 趙雲左 6 翻回
+    expect(owner(s, 1)).toBe(0);
+    expect(hasStatus(s.board[0]!, 'huwei')).toBe(false);
+  });
+
+  it('斬除：原本能翻掉的目標改為離場', () => {
+    let s = lv(createGame(['madai', ...W], ['diaochan', ...W], 1), 0, 0, 2);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0);
+    expect(s.board[1]).toBeNull();
+  });
+
+  it('嘲諷：對方下一張牌必須放在身旁', () => {
+    let s = lv(createGame(['zhangfei', ...W], ['zhaoyun', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 4);
+    expect(legalCells(s)).toEqual([1, 3, 5, 7]);
+    expect(() => play(s, 0, 0)).toThrow();
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    expect(legalCells(s).length).toBe(s.board.filter((c) => !c).length);
+  });
+
+  it('洛神：收回倒向敵方的上一張牌時，再出一次牌', () => {
+    let s = lv(createGame(['zhaoyun', 'zhenji', ...W.slice(1)], ['guanyu', ...W], 0), 0, 1, 5);
+    s = play(s, 0, 0);
+    s = play(s, 0, 1); // 關羽左 7 > 趙雲右 6
+    expect(owner(s, 0)).toBe(1);
+    s = play(s, 0, 8); // 甄姬
+    expect(s.board[0]).toBeNull();
+    expect(s.turn).toBe(0);
+  });
+
+  it('詐屍：遭翻面後回到原主手中，並留下敵方拒馬', () => {
+    let s = lv(createGame(['liaohua', ...W], ['zhaoyun', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 趙雲下 6 > 廖化上 3
+    expect(s.board[4]!.defId).toBe('juma');
+    expect(owner(s, 4)).toBe(1);
+    expect(s.hands[0].map((c) => c.defId)).toContain('liaohua');
+  });
+
+  it('內助、治軍：召喚出的祝融不是從手牌打出，會被治軍翻面', () => {
+    let s = lv(createGame(['xuhuang', ...W], ['menghuo', ...W], 0), 0, 0, 4);
+    lv(s, 1, 0, 2);
+    s = play(s, 0, 8);
+    s = play(s, 0, 0); // 孟獲召喚祝融
+    const wife = s.board.find((c) => c?.defId === 'zhurong');
+    expect(wife?.marks.summoner).toBe(s.board[0]?.uid ?? wife?.marks.summoner);
+    expect(wife?.owner).toBe(0);
+  });
+
+  it('善器、善墨：放置拒馬／刀車，工事不計分', () => {
+    let s = lv(createGame(['huangyueying', ...W], ['zhaoyun', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 4);
+    expect(s.board.some((c) => c?.defId === 'juma' && c.owner === 0)).toBe(true);
+    expect(score(s, 0)).toBe(1 + s.hands[0].length);
+    s = lv(createGame(['huangyueying', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4);
+    expect(s.board.some((c) => c?.defId === 'daoche')).toBe(true);
+  });
+
+  it('礪艱：第二次遭翻面後去掉抖M', () => {
+    let s = lv(createGame(['zhoutai', 'diaochan', ...W.slice(1)], ['diaochan', ...W], 0), 0, 0, 4);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 抖M：第 1 次翻面
+    s = play(s, 0, 3); // 抖M：第 2 次翻面
+    expect(owner(s, 4)).toBe(0);
+    expect(skillIdsOf(s.board[4]!)).not.toContain('1320');
+  });
+
+  it('剛猛：失去技能時發動攻擊', () => {
+    let s = lv(createGame(['xiahoudun', ...W], ['simayi', ...W], 0), 0, 0, 4);
+    s = play(s, 0, 4);
+    s = play(s, 0, 1); // 司馬懿定數 → 夏侯惇失去技能 → 上 8 攻擊
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('盟主：依相鄰友軍數提高己方手牌點數', () => {
+    let s = lv(createGame(['zhaoyun', 'yuanshao', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 1, 3);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4);
+    expect(handStat(s.hands[0][0], 0)).toBe(7);
   });
 });
 

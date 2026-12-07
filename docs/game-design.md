@@ -42,7 +42,7 @@
 - `src/main.ts` 與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。牌組及 AI 難度使用瀏覽器本機儲存。
 
 ## 後續規劃
-- 進行中：[對戰改版](battle-redesign.md)。Lv1 技能已全部實作，剩下 Lv2～Lv5 才有的技能。
+- 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。
 - 升等系統
 - 演義關卡與關卡配置
 - 正式名稱、美術風格

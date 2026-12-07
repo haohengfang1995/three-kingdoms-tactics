@@ -1,6 +1,6 @@
 import './style.css';
 import { CARDS, CARD_MAP, FACTION_NAME } from './engine/cards';
-import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, score, SIDES, viewFor } from './engine/engine';
+import { applyMove, baseStats, boardStat, createGame, DECK_SIZE, handStat, legalCells, score, SIDES, viewFor } from './engine/engine';
 import { isImplemented } from './engine/skills';
 import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, Faction, GameEvent, GameState, Player, Status } from './engine/types';
@@ -28,6 +28,8 @@ const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
   noattack: ['止', '本回合不能攻擊'],
   fangshu: ['術', '方術：抵消扣點'],
   buff: ['增', '暫時加點'],
+  huwei: ['衛', '護衛：相鄰友軍遭翻轉時反攻把它翻回，僅一次'],
+  hujia: ['駕', '護駕：相鄰友軍倒戈時攻回來，每回合一次'],
 };
 const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${['yeyan', 'hongyan', 'fangshu', 'buff'].includes(st.kind) ? `（${st.n}）` : ''}`;
 
@@ -347,6 +349,8 @@ function startGame() {
 
 const STRUCTURE_DESC: Record<string, string> = {
   tiejili: '敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1。不會主動比點。',
+  juma: '擋路用的工事，沒有其他效果。不會主動比點。',
+  daoche: '持有者每個回合結束時，對相鄰敵牌比點一次。',
 };
 
 function describe(card: CardInstance): string {
@@ -362,6 +366,8 @@ function pendingNote(p: Player): string {
     fx.nextCardDefects && '下一張卡會倒戈',
     fx.silenceNextBy && '下一張卡技能失效',
     fx.noAttackNearBy && '下一張卡放在魯肅旁會不能攻擊',
+    fx.noAttackNextBy && '下一張卡本回合不能攻擊',
+    fx.tauntBy && '下一張卡必須放在嘲諷者旁邊',
   ].filter(Boolean);
   return notes.length ? `　<span class="warn">（${notes.join('；')}）</span>` : '';
 }
@@ -386,7 +392,7 @@ function renderGame() {
   const cells = state.board
     .map((c, i) => {
       if (!c) {
-        const can = !busy && state.turn === HUMAN && selected !== null;
+        const can = !busy && state.turn === HUMAN && selected !== null && legalCells(state).includes(i);
         return `<button class="cell ${can ? 'target' : ''}" data-cell="${i}"></button>`;
       }
       const vals = SIDES.map((sd) => boardStat(state, i, sd));
@@ -439,6 +445,11 @@ function renderGame() {
         return;
       }
       if (busy || state.turn !== HUMAN || selected === null) return;
+      if (!legalCells(state).includes(i)) {
+        infoText = '受【嘲諷】影響，這張牌必須放在嘲諷者旁邊。';
+        renderGame();
+        return;
+      }
       doMove(selected, i);
     }),
   );

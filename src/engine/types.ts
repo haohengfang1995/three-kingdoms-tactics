@@ -61,8 +61,12 @@ export interface CardInstance {
  *   noattack 不能攻擊
  *   fangshu 方術：抵消接下來 n 次扣點（原創補案）
  *   buff    暫時加點：四邊 +n，到期移除（整軍令、留衛）
+ *   huwei   護衛：相鄰友軍遭翻轉時嘗試反攻把它翻回，僅一次
+ *   hujia   護駕：相鄰友軍倒戈時嘗試攻回來，每回合最多一次
  */
-export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack' | 'fangshu' | 'buff';
+export type StatusKind =
+  | 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack' | 'fangshu' | 'buff'
+  | 'huwei' | 'hujia';
 
 export interface Status {
   kind: StatusKind;
@@ -73,6 +77,8 @@ export interface Status {
    * 省略表示不會自然到期
    */
   until?: { player: Player; phase: 'start' | 'end'; count?: number };
+  /** 給予這個狀態的單位 uid；那張牌倒戈或離場時狀態解除（整帆系列） */
+  source?: number;
 }
 
 /** 玩家層級的待生效效果 */
@@ -91,6 +97,12 @@ export interface PlayerEffects {
   lastPlayedUid: number;
   /** 這名玩家最近一次有牌被翻走的步數 + 1（雪恨、安樂）；0 表示還沒有 */
   lostAt: number;
+  /** 這名玩家下一張牌不論放哪，到回合結束都不能攻擊；值為施放者 uid（魯肅【締盟】） */
+  noAttackNextBy: number;
+  /** 這名玩家下一張牌必須盡量放在施放者旁邊；值為施放者 uid（張飛【嘲諷】） */
+  tauntBy: number;
+  /** 這名玩家這一步結束後再出一次牌（甄姬【洛神】） */
+  extraTurn: boolean;
 }
 
 export interface GameState {

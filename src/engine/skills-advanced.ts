@@ -1486,6 +1486,336 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
       ctx.say(me, '1334', '把新入場的敵人拖到身旁');
     },
   },
+  // ── 6d：新工事 ──
+
+  // 拒馬（工事，原創補案）：沒有其他效果
+  juma: { name: '拒馬' },
+
+  // 刀車（工事，原創補案）：持有者回合結束時，對相鄰敵牌比點一次
+  daoche: {
+    name: '刀車',
+    armed: true,
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (!ownersAround(ctx, cell, other(me.owner)).length) return;
+      ctx.say(me, 'daoche', '對相鄰敵牌比點');
+      ctx.attack(cell);
+    },
+  },
+
+  // 善器、善墨：己方回合收尾時若身旁無敵軍，於隨機空格放置拒馬／刀車
+  '1006': builder('1006', '善器', 'juma', '拒馬'),
+  '1088': builder('1088', '善墨', 'daoche', '刀車'),
+
+  // 築壘：入場時給己方工事施加據守 1
+  '1048': {
+    name: '築壘',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const works = unitsOf(ctx, me.owner).filter((i) => CARD_MAP[cardAt(ctx, i)!.defId].structure);
+      for (const w of works) ctx.addStatus(cardAt(ctx, w)!, { kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } });
+      if (works.length) ctx.say(me, '1048', `${works.length} 個己方工事取得據守`);
+    },
+  },
+
+  // 爭先：登場清掉敵方工事，另按己方工事數給點數加成
+  '1240': {
+    name: '爭先',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const isWork = (i: number) => !!CARD_MAP[cardAt(ctx, i)!.defId].structure;
+      const theirs = unitsOf(ctx, other(me.owner)).filter(isWork);
+      for (const t of theirs) ctx.leave(t);
+      const mine = unitsOf(ctx, me.owner).filter(isWork).length;
+      if (mine) ctx.adjust(me, mine);
+      if (theirs.length || mine) ctx.say(me, '1240', `清除 ${theirs.length} 個敵方工事${mine ? `，依己方工事數各邊 +${mine}` : ''}`);
+    },
+  },
+
+  // 詐屍：若不是本回合新入場，自己遭翻面後回到原主手中，並留下敵方拒馬
+  '1244': {
+    name: '詐屍',
+    onFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo) return;
+      const taker = me.owner;
+      ctx.say(me, '1244', '回到原主手中，留下敵方拒馬');
+      ctx.returnToHand(cell, me.origin);
+      ctx.summon(cell, 'juma', taker, 1, false);
+    },
+  },
+
+  // ── 6d：護衛、護駕 ──
+
+  // 護衛：身邊友軍遭翻轉時嘗試反攻把它翻回，僅一次。自身翻面便失效
+  '1051': {
+    name: '護衛',
+    onAllyFlipped(ctx, cell, flippedCell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.flipped || !once(me, '1051:used')) return;
+      ctx.say(me, '1051', '反攻把友軍翻回');
+      ctx.attack(cell, { only: flippedCell });
+    },
+  },
+
+  // 護駕：身邊友軍倒戈時嘗試攻回來。每回合最多一次
+  '1053': {
+    name: '護駕',
+    onAllyFlipped(ctx, cell, flippedCell) {
+      const me = cardAt(ctx, cell)!;
+      if (!oncePerTurn(ctx, me, '1053:turn')) return;
+      ctx.say(me, '1053', '攻回倒戈的友軍');
+      ctx.attack(cell, { only: flippedCell });
+    },
+  },
+
+  // 礪堅、礪成：（首次）翻轉敵軍後，自己取得護駕
+  '1119': temper('1119', '礪堅', true),
+  '1118': temper('1118', '礪成', false),
+
+  // 整帆、整編、整旗、整航：入場給予護衛／護駕，自身倒戈或離場即解除
+  '1313': rally2('1313', '整帆', 'huwei', (ctx, cell) => [cell, ...ownersAround(ctx, cell, cardAt(ctx, cell)!.owner)], false),
+  '1311': rally2('1311', '整編', 'huwei', (ctx, cell) => unitsOf(ctx, cardAt(ctx, cell)!.owner), false),
+  '1312': rally2('1312', '整旗', 'huwei', (ctx, cell) => unitsOf(ctx, cardAt(ctx, cell)!.owner), true),
+  '1314': rally2('1314', '整航', 'hujia', (ctx, cell) => unitsOf(ctx, cardAt(ctx, cell)!.owner), true),
+
+  // ── 6d：其他 ──
+
+  // 洛神：入場時收回己方上一張出牌。若那張牌已倒向敵方，再獲一次出牌機會
+  '1003': {
+    name: '洛神',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const uid = ctx.s.effects[me.owner].lastPlayedUid;
+      const at = ctx.s.board.findIndex((c, i) => c?.uid === uid && i !== cell);
+      if (at < 0) return;
+      const defected = cardAt(ctx, at)!.owner !== me.owner;
+      ctx.returnToHand(at, me.owner);
+      if (defected) ctx.s.effects[me.owner].extraTurn = true;
+      ctx.say(me, '1003', defected ? '收回倒向敵方的牌，再出一次牌' : '收回己方上一張出牌');
+    },
+  },
+
+  // 震懾：自己翻轉一名敵軍，讓其他敵單位扣 1 點
+  '1135': {
+    name: '震懾',
+    afterAttack(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      if (!flipped.length) return;
+      const foes = unitsOf(ctx, other(me.owner));
+      for (const f of foes) ctx.adjust(cardAt(ctx, f)!, -1);
+      if (foes.length) ctx.say(me, '1135', `其他 ${foes.length} 名敵軍各邊 -1`);
+    },
+  },
+
+  // 剛猛、剛烈：自身失去技能時觸發自己／全體友軍的攻擊。鎖定
+  '1137': {
+    name: '剛猛',
+    locked: true,
+    onSilenced(ctx, cell) {
+      ctx.say(cardAt(ctx, cell)!, '1137', '失去技能，發動攻擊');
+      ctx.attack(cell);
+    },
+  },
+  '1138': {
+    name: '剛烈',
+    locked: true,
+    onSilenced(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.say(me, '1138', '失去技能，全體友軍發動攻擊');
+      for (const a of unitsOf(ctx, me.owner)) if (cardAt(ctx, a)?.owner === me.owner) ctx.attack(a);
+    },
+  },
+
+  // 挑釁1、挑釁2：自己周圍尚有空格時，對方若把新單位放在非相鄰格，該敵扣 N 點
+  '1106': provoke('1106', 1),
+  '1107': provoke('1107', 2),
+
+  // 聲威：自己攻擊並翻面敵人，使己方單位加 1 點。每回合一次
+  '1166': {
+    name: '聲威',
+    afterAttack(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      if (!flipped.length || !oncePerTurn(ctx, me, '1166:turn')) return;
+      const mine = unitsOf(ctx, me.owner);
+      for (const a of mine) ctx.adjust(cardAt(ctx, a)!, 1);
+      ctx.say(me, '1166', `己方 ${mine.length} 個單位各邊 +1`);
+    },
+  },
+
+  // 奮威：身旁敵人被翻面後，己方單位加 1 點。每回合一次
+  '1167': {
+    name: '奮威',
+    onAnyFlipped(ctx, cell, flipped, prevOwner) {
+      const me = cardAt(ctx, cell)!;
+      if (prevOwner === me.owner || sideToward(cell, flipped) === null || !oncePerTurn(ctx, me, '1167:turn')) return;
+      const mine = unitsOf(ctx, me.owner);
+      for (const a of mine) ctx.adjust(cardAt(ctx, a)!, 1);
+      ctx.say(me, '1167', `身旁敵人被翻面，己方 ${mine.length} 個單位各邊 +1`);
+    },
+  },
+
+  // 治軍：並非由手牌打出的敵軍進場後會被翻面
+  '1169': {
+    name: '治軍',
+    onNonHandEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      if (t.owner === me.owner) return;
+      ctx.say(me, '1169', `${CARD_MAP[t.defId].name} 不是從手牌打出，把它翻面`);
+      ctx.flip(entered, me.owner, cell);
+    },
+  },
+
+  // 火神：業炎還在影響敵人時，會傳給後來入場的敵軍。自身翻面後失效
+  '1231': {
+    name: '火神',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      if (me.flipped || t.owner === me.owner) return;
+      const n = Math.max(0, ...ctx.s.board.map((c) => (c && c !== t && c.owner === t.owner ? c.statuses.find((st) => st.kind === 'yeyan')?.n ?? 0 : 0)));
+      if (n && ctx.addStatus(t, { kind: 'yeyan', n })) ctx.say(me, '1231', `業炎傳給 ${CARD_MAP[t.defId].name}`);
+    },
+  },
+
+  // 斬除：若攻擊原本能翻掉目標，改成將它移出戰場
+  '1234': { name: '斬除', removeInsteadOfFlip: true },
+
+  // 斬襲：被這張牌攻擊的單位會離場
+  '1239': { name: '斬襲', removeAttacked: true },
+
+  // 主簿1、主簿2：敵軍離場時，隨機給 N 名友軍加 1 點。每回合最多一次
+  '1247': clerk('1247', 1),
+  '1248': clerk('1248', 2),
+
+  // 締盟：對手下一張牌無論放哪都不能攻擊到回合結束。自身翻面後失效
+  '1256': {
+    name: '締盟',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.s.effects[other(me.owner)].noAttackNextBy = me.uid;
+      ctx.say(me, '1256', '對手下一張牌本回合不能攻擊');
+    },
+    onFlipped(ctx, cell, prevOwner) {
+      const fx = ctx.s.effects[other(prevOwner)];
+      if (fx.noAttackNextBy === cardAt(ctx, cell)!.uid) fx.noAttackNextBy = 0;
+    },
+  },
+
+  // 內助：登場時於隨機空格召喚同等級的祝融
+  '1266': {
+    name: '內助',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const at = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (at === undefined) return;
+      ctx.say(me, '1266', '召喚祝融');
+      const wife = ctx.summon(at, 'zhurong', me.owner, me.level, false);
+      if (wife) wife.marks.summoner = me.uid;
+    },
+  },
+
+  // 隨夫：只跟著召喚者翻面，召喚者離場便跟著離場。鎖定（只對被召喚出來的祝融有效）
+  '1267': {
+    name: '隨夫',
+    locked: true,
+    beforeFlipped(ctx, cell) {
+      return cardAt(ctx, cell)!.marks.summoner ? '隨夫' : null;
+    },
+    onAnyFlipped(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      const husband = cardAt(ctx, flipped);
+      if (!me.marks.summoner || husband?.uid !== me.marks.summoner || husband.owner === me.owner) return;
+      ctx.say(me, '1267', '跟著召喚者翻面');
+      ctx.flip(cell, husband.owner, flipped);
+    },
+    onAnyLeave(ctx, cell, left) {
+      const me = cardAt(ctx, cell)!;
+      if (!me.marks.summoner || left.uid !== me.marks.summoner) return;
+      ctx.say(me, '1267', '召喚者離場，跟著離場');
+      ctx.leave(cell);
+    },
+  },
+
+  // 嘲諷：施壓迫使對方下一張出牌優先放到身旁。自身翻面後失效
+  '1279': {
+    name: '嘲諷',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.s.effects[other(me.owner)].tauntBy = me.uid;
+      ctx.say(me, '1279', '對方下一張牌必須放在身旁');
+    },
+    onFlipped(ctx, cell, prevOwner) {
+      const fx = ctx.s.effects[other(prevOwner)];
+      if (fx.tauntBy === cardAt(ctx, cell)!.uid) fx.tauntBy = 0;
+    },
+  },
+
+  // 礪艱、礪戰：第二次遭翻面後去掉抖 M（並取得協戰）
+  '1324': hardened('1324', '礪艱', false),
+  '1325': hardened('1325', '礪戰', true),
+
+  // 門生、門相：友軍新進場在自己／任一己方單位旁邊時，給它幕僚。自身翻面後失效
+  '1197': patron('1197', '門生', false),
+  '1198': patron('1198', '門相', true),
+
+  // 化身：入場有一半機會在隨機位置召喚一個翻面前會消失的分身，這個分身另有鬼道
+  '1384': {
+    name: '化身',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.token || ctx.random(2)) return;
+      const at = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (at === undefined) return;
+      ctx.say(me, '1384', '召喚帶有鬼道的分身');
+      const clone = ctx.summon(at, me.defId, me.owner, me.level, true);
+      if (clone) clone.marks['gain:1433'] = 1;
+    },
+  },
+
+  // 離間1、離間2：登場後迫使隨機 N 個相鄰非女性敵人攻擊它們的友軍
+  '1488': sow('1488', 1),
+  '1489': sow('1489', 2),
+
+  // 戰嚎：隨這回合敵軍遭翻面加點、友軍遭翻面扣點，每名 1 點。每回合最多發動一次（持有者回合結束時結算）
+  '1475': {
+    name: '戰嚎',
+    onAnyFlipped(ctx, cell, _flipped, prevOwner) {
+      const me = cardAt(ctx, cell)!;
+      if (me.marks['1475:t'] !== ctx.s.turnNo + 1) {
+        me.marks['1475:t'] = ctx.s.turnNo + 1;
+        me.marks['1475:net'] = 0;
+      }
+      me.marks['1475:net'] += prevOwner === me.owner ? -1 : 1;
+    },
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const net = me.marks['1475:t'] === ctx.s.turnNo + 1 ? me.marks['1475:net'] : 0;
+      if (!net) return;
+      ctx.adjust(me, net);
+      ctx.say(me, '1475', `本回合敵我翻面相抵，各邊 ${net > 0 ? '+' : ''}${net}`);
+    },
+  },
+
+  // 盟主：登場按相鄰友軍數提高己方手牌點數，每失去一名友軍則扣回 1
+  '1554': {
+    name: '盟主',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const n = ownersAround(ctx, cell, me.owner).length;
+      if (!n) return;
+      for (const c of ctx.s.hands[me.owner]) ctx.adjust(c, n);
+      me.marks['1554:left'] = n;
+      ctx.say(me, '1554', `依相鄰友軍數，己方手牌各邊 +${n}`);
+    },
+    onAnyFlipped(ctx, cell, flipped, prevOwner) {
+      lose(ctx, cell, prevOwner === cardAt(ctx, cell)!.owner && flipped !== cell);
+    },
+    onAnyLeave(ctx, cell, left) {
+      lose(ctx, cell, left.owner === cardAt(ctx, cell)!.owner);
+    },
+  },
 };
 
 // ───────── 6b 的共用寫法 ─────────
@@ -1770,4 +2100,127 @@ function snare(id: string, name: string, adjacentOnly: boolean): SkillHandler {
       ctx.flip(moved, me.owner, cell);
     },
   };
+}
+
+// ───────── 6d 的共用寫法 ─────────
+
+function builder(id: string, name: string, defId: string, label: string): SkillHandler {
+  return {
+    name,
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ownersAround(ctx, cell, other(me.owner)).length) return;
+      const at = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (at === undefined) return;
+      ctx.say(me, id, `空格出現${label}`);
+      ctx.summon(at, defId, me.owner, 1, false);
+    },
+  };
+}
+
+function temper(id: string, name: string, onlyFirst: boolean): SkillHandler {
+  return {
+    name,
+    afterAttack(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      if (!flipped.length || (onlyFirst && !once(me, `${id}:done`))) return;
+      if (ctx.addStatus(me, { kind: 'hujia', n: 1 })) ctx.say(me, id, '取得護駕');
+    },
+  };
+}
+
+function rally2(id: string, name: string, kind: 'huwei' | 'hujia', targets: (ctx: SkillContext, cell: number) => number[], withHand: boolean): SkillHandler {
+  return {
+    name,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const cards = [...targets(ctx, cell).map((i) => cardAt(ctx, i)!), ...(withHand ? ctx.s.hands[me.owner] : [])];
+      let n = 0;
+      for (const c of cards) if (ctx.addStatus(c, { kind, n: 1, source: me.uid })) n++;
+      if (n) ctx.say(me, id, `${n} 個己方單位${withHand ? '與手牌' : ''}取得${kind === 'huwei' ? '護衛' : '護駕'}`);
+    },
+  };
+}
+
+function provoke(id: string, n: number): SkillHandler {
+  return {
+    name: `挑釁${n}`,
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      if (t.owner === me.owner || sideToward(cell, entered) !== null || !emptySides(ctx, cell).length) return;
+      ctx.adjust(t, -n);
+      ctx.say(me, id, `${CARD_MAP[t.defId].name} 沒放在身旁，各邊 -${n}`);
+    },
+  };
+}
+
+function clerk(id: string, n: number): SkillHandler {
+  return {
+    name: `主簿${n}`,
+    onAnyLeave(ctx, cell, left) {
+      const me = cardAt(ctx, cell)!;
+      if (left.owner === me.owner || !oncePerTurn(ctx, me, `${id}:turn`)) return;
+      const pool = unitsOf(ctx, me.owner);
+      let hit = 0;
+      for (let k = 0; k < n && pool.length; k++) {
+        ctx.adjust(cardAt(ctx, pool.splice(ctx.random(pool.length), 1)[0])!, 1);
+        hit++;
+      }
+      if (hit) ctx.say(me, id, `敵軍離場，${hit} 名友軍各邊 +1`);
+    },
+  };
+}
+
+function hardened(id: string, name: string, gainCoop: boolean): SkillHandler {
+  return {
+    name,
+    onFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (!nthFlip(me, 2)) return;
+      me.marks['off:1320'] = 1;
+      if (gainCoop) me.marks['gain:1116'] = 1;
+      ctx.say(me, id, gainCoop ? '去掉抖M，取得協戰' : '去掉抖M');
+    },
+  };
+}
+
+function patron(id: string, name: string, nearAnyAlly: boolean): SkillHandler {
+  return {
+    name,
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, entered)!;
+      if (me.flipped || t.owner !== me.owner) return;
+      const near = nearAnyAlly
+        ? ownersAround(ctx, entered, me.owner).length > 0
+        : sideToward(cell, entered) !== null;
+      if (near && ctx.addStatus(t, { kind: 'muliao', n: 1 })) ctx.say(me, id, `${CARD_MAP[t.defId].name} 取得幕僚`);
+    },
+  };
+}
+
+function sow(id: string, n: number): SkillHandler {
+  return {
+    name: `離間${n}`,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const pool = ownersAround(ctx, cell, other(me.owner)).filter((f) => !CARD_MAP[cardAt(ctx, f)!.defId].female);
+      let k = 0;
+      for (; k < n && pool.length; k++) {
+        const f = pool.splice(ctx.random(pool.length), 1)[0];
+        if (cardAt(ctx, f)?.owner === other(me.owner)) ctx.attack(f, { forcedTo: me.owner });
+      }
+      if (k) ctx.say(me, id, `迫使 ${k} 名相鄰敵人攻擊它們的友軍`);
+    },
+  };
+}
+
+/** 盟主：失去一名友軍時，扣回一點先前給的手牌加成 */
+function lose(ctx: SkillContext, cell: number, lost: boolean) {
+  const me = cardAt(ctx, cell)!;
+  if (!lost || !me.marks['1554:left']) return;
+  me.marks['1554:left']--;
+  for (const c of ctx.s.hands[me.owner]) ctx.adjust(c, -1);
+  ctx.say(me, '1554', '失去一名友軍，己方手牌各邊 -1');
 }

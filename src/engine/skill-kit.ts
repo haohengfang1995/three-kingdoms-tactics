@@ -122,6 +122,18 @@ export interface SkillHandler {
   onCardsDrawn?(ctx: SkillContext, cell: number, player: Player, n: number): void;
   /** 場上有任何單位離場之後 */
   onAnyLeave?(ctx: SkillContext, cell: number, left: CardInstance): void;
+  /** 工事也能比點（刀車） */
+  armed?: boolean;
+  /** 比點原本能翻掉目標時，改成讓它離場（斬除） */
+  removeInsteadOfFlip?: boolean;
+  /** 被這張牌比點過的單位都會離場（斬襲） */
+  removeAttacked?: boolean;
+  /** 自己失去技能（技能失效、浸水）時；只有鎖定技會收到 */
+  onSilenced?(ctx: SkillContext, cell: number): void;
+  /** 場上任何一張牌被翻面之後 */
+  onAnyFlipped?(ctx: SkillContext, cell: number, flipped: number, prevOwner: Player): void;
+  /** 有牌不是從手牌打出、而是被召喚或重新入場時 */
+  onNonHandEnter?(ctx: SkillContext, cell: number, entered: number): void;
   /** 在場時棋盤上的單位一律不能移位（嚴整） */
   blocksMove?: boolean;
   /** 自己移動之後（from 為原本的格子） */

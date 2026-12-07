@@ -107,6 +107,10 @@ export const CARDS = (['wei', 'shu', 'wu', 'qun'] as const)
 export const STRUCTURES: CardDef[] = [
   // 鐵蒺藜（原創補案）：四邊 2；敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1
   { id: 'tiejili', name: '鐵蒺藜', faction: 'qun', stats: [2, 2, 2, 2], structure: 'tiejili' },
+  // 拒馬（原創補案）：四邊 4，沒有其他效果
+  { id: 'juma', name: '拒馬', faction: 'qun', stats: [4, 4, 4, 4], structure: 'juma' },
+  // 刀車（原創補案）：四邊 3；持有者回合結束時，對相鄰敵牌比點一次
+  { id: 'daoche', name: '刀車', faction: 'qun', stats: [3, 3, 3, 3], structure: 'daoche' },
 ];
 
 export const CARD_MAP: Record<string, CardDef> = Object.fromEntries([...CARDS, ...STRUCTURES].map((c) => [c.id, c]));

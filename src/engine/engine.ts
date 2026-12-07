@@ -48,7 +48,10 @@ function levelData(card: CardInstance): LevelData {
 
 /** 這張牌在目前等級的技能 ID（含未實作） */
 export function skillIdsOf(card: CardInstance): string[] {
-  return levelData(card).skills.map((k) => k.id).filter((id): id is string => !!id);
+  const ids = levelData(card).skills.map((k) => k.id).filter((id): id is string => !!id);
+  // 技能可以在對局中被去掉（marks「off:ID」，礪艱）或取得（marks「gain:ID」，礪戰、化身）
+  const gained = Object.keys(card.marks).filter((k) => k.startsWith('gain:')).map((k) => k.slice(5));
+  return [...ids, ...gained.filter((id) => !ids.includes(id))].filter((id) => !card.marks[`off:${id}`]);
 }
 
 export const hasStatus = (card: CardInstance, kind: StatusKind) => card.statuses.some((st) => st.kind === kind);
@@ -83,7 +86,7 @@ export function makeCard(defId: string, owner: Player, level = 1): CardInstance 
   return { uid: uidSeq++, defId, level, owner, origin: owner, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
 }
 
-const noEffects = (): PlayerEffects => ({ nextCardDefects: false, silenceNextBy: 0, silenceNextForever: false, noAttackNearBy: 0, nextCardBonus: 0, lastPlayedUid: 0, lostAt: 0 });
+const noEffects = (): PlayerEffects => ({ nextCardDefects: false, silenceNextBy: 0, silenceNextForever: false, noAttackNearBy: 0, nextCardBonus: 0, lastPlayedUid: 0, lostAt: 0, noAttackNextBy: 0, tauntBy: 0, extraTurn: false });
 
 /** 把牌恢復成剛從牌組拿出來的樣子（收回手牌、變身時使用） */
 function resetCard(card: CardInstance) {
@@ -247,6 +250,7 @@ class Resolver implements SkillContext {
       if (!holder) continue;
       for (const [, h] of handlersOf(holder)) if (h.blocksStatus?.(holder, card, status.kind)) return false;
     }
+    const wasSilenced = isSilenced(card);
     let st = { ...status, until: status.until && { ...status.until } };
     if (st.kind === 'yeyan') {
       // 業炎是扣點，同樣受天香、國色影響
@@ -258,8 +262,42 @@ class Resolver implements SkillContext {
       cur.n = Math.max(cur.n, st.n);
       if (!st.until) delete cur.until;
       else if (cur.until) cur.until = st.until;
+      if (!st.source) delete cur.source;
     } else card.statuses.push(st);
+    // 剛猛、剛烈：只在「從有技能變成失去技能」的那一刻觸發，避免互相連鎖
+    if ((st.kind === 'silence' || st.kind === 'jinshui') && !wasSilenced) {
+      const cell = this.s.board.indexOf(card);
+      if (cell >= 0) this.each(cell, (h) => h.onSilenced?.(this, cell));
+    }
     return true;
+  }
+
+  /** 某張牌倒戈或離場時，解除它給予的狀態 */
+  private dropSourced(uid: number) {
+    for (const c of [...this.s.board, ...this.s.hands[0], ...this.s.hands[1]]) {
+      if (c?.statuses.some((st) => st.source === uid)) c.statuses = c.statuses.filter((st) => st.source !== uid);
+    }
+  }
+
+  /** 護衛、護駕狀態：相鄰友軍被翻走時嘗試把它攻回來 */
+  private guard(flippedCell: number, prev: Player) {
+    for (const n of adjacentCells(flippedCell)) {
+      const g = this.s.board[n];
+      if (!g || g.owner !== prev || this.s.board[flippedCell]?.owner === prev) continue;
+      const huwei = g.statuses.find((st) => st.kind === 'huwei');
+      const hujia = g.statuses.find((st) => st.kind === 'hujia');
+      let name = '';
+      if (huwei) {
+        g.statuses = g.statuses.filter((st) => st !== huwei);
+        name = '護衛';
+      } else if (hujia && g.marks['hujia:turn'] !== this.s.turnNo + 1) {
+        g.marks['hujia:turn'] = this.s.turnNo + 1;
+        name = '護駕';
+      }
+      if (!name) continue;
+      this.events.push({ type: 'skill', uid: g.uid, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
+      this.attack(n, { only: flippedCell });
+    }
   }
 
   hasStatus(card: CardInstance, kind: StatusKind) {
@@ -311,6 +349,7 @@ class Resolver implements SkillContext {
     if (!card) return;
     this.s.board[cell] = null;
     this.events.push({ type: 'leave', cell, uid: card.uid, name: CARD_MAP[card.defId].name });
+    this.dropSourced(card.uid);
     for (let i = 0; i < 9; i++) this.each(i, (h) => h.onAnyLeave?.(this, i, card));
   }
 
@@ -334,7 +373,17 @@ class Resolver implements SkillContext {
     if (token) card.token = true;
     this.s.board[cell] = card;
     this.events.push({ type: 'summon', cell, uid: card.uid, name: CARD_MAP[defId].name });
+    this.nonHandEnter(card);
     return card;
+  }
+
+  /** 治軍等：有牌不是從手牌打出而進場 */
+  private nonHandEnter(card: CardInstance) {
+    for (let i = 0; i < 9; i++) {
+      const at = this.s.board.indexOf(card);
+      if (at < 0) return;
+      if (i !== at) this.each(i, (h) => h.onNonHandEnter?.(this, i, at));
+    }
   }
 
   transform(card: CardInstance, defId: string, level: number) {
@@ -408,6 +457,7 @@ class Resolver implements SkillContext {
     const card = this.s.board[from];
     if (!card) return [];
     if (from !== to && !this.move(from, to)) return [];
+    this.nonHandEnter(card);
     const at = this.s.board.indexOf(card);
     if (at < 0) return [];
     card.placedAt = this.s.turnNo;
@@ -466,10 +516,13 @@ class Resolver implements SkillContext {
     card.statuses = card.statuses.filter((st) => st.kind === 'silence');
     this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
+    this.dropSourced(card.uid);
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev, by));
     for (const n of adjacentCells(cell)) {
       if (this.s.board[n]?.owner === prev) this.each(n, (h) => h.onAllyFlipped?.(this, n, cell, to));
     }
+    for (let n = 0; n < 9; n++) if (n !== cell) this.each(n, (h) => h.onAnyFlipped?.(this, n, cell, prev));
+    if (this.s.board[cell] === card && card.owner === to) this.guard(cell, prev);
     if (chained && this.s.board[cell]?.owner === to) {
       this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
       this.attack(cell);
@@ -510,11 +563,12 @@ class Resolver implements SkillContext {
    */
   attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player; reach?: 'arrow' } = {}): number[] {
     const me = this.s.board[cell];
-    if (!me || hasStatus(me, 'noattack') || CARD_MAP[me.defId].structure) return [];
+    if (!me || hasStatus(me, 'noattack')) return [];
+    const mine = handlersOf(me).map(([, h]) => h);
+    if (CARD_MAP[me.defId].structure && !mine.some((h) => h.armed)) return [];
     const entering = opts.entering ?? false;
     const forced = opts.forcedTo !== undefined;
     const attacker = forced ? opts.forcedTo! : me.owner;
-    const mine = handlersOf(me).map(([, h]) => h);
     const reach = opts.reach ?? REACH_ORDER.find((r) => mine.some((h) => h.reach === r)) ?? 'adjacent';
     const victim = forced ? me.owner : other(me.owner);
     const attacks = this.targets(cell, entering, victim, forced ? 'adjacent' : reach).filter((a) => opts.only === undefined || a.target === opts.only);
@@ -540,18 +594,30 @@ class Resolver implements SkillContext {
     // 雷擊：從贏得了的目標中隨機挑一名
     if (!forced && mine.some((h) => h.pickOne) && wins.length > 1) wins.splice(0, wins.length, this.pick(wins)!);
 
-    // 同時翻面
+    // 同時翻面（斬除：改成讓目標離場；斬襲：比點過的目標都離場）
     const flipped: number[] = [];
     const sides: Side[] = [];
+    const removeWins = !forced && mine.some((h) => h.removeInsteadOfFlip);
+    const removeAll = !forced && mine.some((h) => h.removeAttacked);
+    if (removeWins || removeAll) {
+      for (const a of removeAll ? attacks : wins) if (a.target !== reversedBy) this.leave(a.target);
+      if (reversedBy !== null && this.s.board[reversedBy]) this.flip(cell, this.s.board[reversedBy]!.owner, reversedBy, { attack: true, combo: true });
+      return [];
+    }
+    const flippedCards: CardInstance[] = [];
     for (const a of wins) {
+      const target = this.s.board[a.target]!;
       if (this.flip(a.target, attacker, cell, { attack: true })) {
         flipped.push(a.target);
         sides.push(a.atkSide);
+        flippedCards.push(target);
       }
     }
-    // 翻面引發的技能可能讓牌離場或收回手牌，只保留仍在場、仍屬攻擊方的格子
+    // 翻面引發的技能可能讓牌離場、收回手牌或被替換（詐屍），只保留原本那張牌仍在場、仍屬攻擊方的格子
     for (let i = flipped.length - 1; i >= 0; i--) {
-      if (this.s.board[flipped[i]]?.owner !== attacker) {
+      const c = this.s.board[flipped[i]];
+      if (c !== flippedCards[i] || c.owner !== attacker) {
+        flippedCards.splice(i, 1);
         flipped.splice(i, 1);
         sides.splice(i, 1);
       }
@@ -581,12 +647,22 @@ class Resolver implements SkillContext {
   }
 }
 
+/** 可以出牌的格子：受【嘲諷】影響時，只要嘲諷者旁邊還有空格，就只能放在它旁邊 */
+export function legalCells(s: GameState): number[] {
+  const empty = [...Array(9).keys()].filter((c) => !s.board[c]);
+  const by = s.effects[s.turn].tauntBy;
+  const at = by ? s.board.findIndex((c) => c?.uid === by) : -1;
+  if (at < 0) return empty;
+  const near = empty.filter((c) => adjacentCells(at).includes(c));
+  return near.length ? near : empty;
+}
+
 export function legalMoves(s: GameState): Move[] {
   if (s.finished) return [];
   const moves: Move[] = [];
   const hand = s.hands[s.turn];
-  for (let h = 0; h < hand.length; h++)
-    for (let c = 0; c < 9; c++) if (!s.board[c]) moves.push({ handIndex: h, cell: c });
+  const cells = legalCells(s);
+  for (let h = 0; h < hand.length; h++) for (const c of cells) moves.push({ handIndex: h, cell: c });
   return moves;
 }
 
@@ -598,6 +674,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   const p = s.turn;
   if (s.finished) throw new Error('遊戲已結束');
   if (s.board[move.cell]) throw new Error('這格已經有卡');
+  if (!legalCells(s).includes(move.cell)) throw new Error('受【嘲諷】影響，必須放在嘲諷者旁邊');
   const card = s.hands[p][move.handIndex];
   if (!card) throw new Error('手牌不存在');
 
@@ -638,6 +715,12 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     fx.silenceNextForever = false;
     r.addStatus(card, forever ? { kind: 'silence', n: 1 } : { kind: 'silence', n: 1, until: { player: p, phase: 'end' } });
     events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【${forever ? '禁言' : '禁聲'}】影響，${forever ? '' : '本回合'}技能失效` });
+  }
+  fx.tauntBy = 0;
+  if (fx.noAttackNextBy) {
+    fx.noAttackNextBy = 0;
+    r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能攻擊` });
   }
   if (fx.noAttackNearBy) {
     const by = fx.noAttackNearBy;
@@ -687,8 +770,10 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (s.finished) {
     for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
   }
-  // 只有一方沒有手牌時，由另一方繼續出牌
-  s.turn = s.hands[other(p)].length ? other(p) : p;
+  // 只有一方沒有手牌時，由另一方繼續出牌；洛神讓出牌方再出一次
+  const extra = fx.extraTurn && s.hands[p].length > 0;
+  fx.extraTurn = false;
+  s.turn = extra ? p : s.hands[other(p)].length ? other(p) : p;
   return { state: s, events };
 }
 
