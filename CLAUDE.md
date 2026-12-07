@@ -4,7 +4,7 @@
 
 - 《反轉三國》在這個儲存庫中是參考作品。看到參考名稱或資料時，先閱讀 [README 的來源說明](README.md#參考資料與素材)，再判斷眼前的需求涉及哪一層。專案 UI、規則、資料模型和測試可依維護者的需求修改。
 - 查閱或修改武將 Lv1～Lv5 的四邊屬性與技能時，以 [levels.ts](src/engine/levels.ts) 的 `levelOf(id, level)` 為主要入口。先核對指定武將和等級，再沿著該檔案引用的資料查來源。需要確認參考值、未知 ID 或原創補案時，查閱 [docs 下的文件索引](README.md#參考資料與素材)。
-- 對戰與圖鑑共用 `levels.ts` 的點數與技能。`src/engine/cards.ts` 只放武將名稱、陣營和 Lv1 點數。技能效果以參考技能 ID 註冊在 `src/engine/skills.ts`，結算流程在 `src/engine/engine.ts`。改技能效果時同步檢查卡面說明、規則和測試。對戰改版的決定與進度見 [battle-redesign.md](docs/battle-redesign.md)。
+- 對戰與圖鑑共用 `levels.ts` 的點數與技能。`src/engine/cards.ts` 只放武將名稱、陣營和 Lv1 點數。技能效果以參考技能 ID 註冊在 `src/engine/skills.ts`（Lv1）與 `src/engine/skills-advanced.ts`（Lv2～Lv5），共用型別與工具在 `src/engine/skill-kit.ts`，結算流程在 `src/engine/engine.ts`。改技能效果時同步檢查卡面說明、規則和測試。對戰改版的決定與進度見 [battle-redesign.md](docs/battle-redesign.md)。
 - [allskills.md](docs/allskills.md) 是 `levels.ts` 讀取的參考技能表，編輯時保留表格格式。原創補案集中在 `src/engine/level-skill-supplements.ts`，更新時同步記錄到 [武將技能缺漏清單](docs/character-skill-gaps.md)。
 - 專案檔名和資料夾一律使用英文。Markdown 正文與畫面顯示可使用繁體中文。
 - 程式修改後用 `npm test` 和 `npm run build` 驗證。新增對戰技能時，讓卡面說明與引擎行為互相對應。
