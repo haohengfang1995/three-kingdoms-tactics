@@ -4,6 +4,7 @@
 
 ## 核心規則
 - 棋盤 3×3，雙方各帶 8 張不重複的武將卡。開局隨機發 5 張為手牌，其餘 3 張為牌庫。
+- 牌組只能用自己擁有的武將（見 [養成與關卡設計](progression-design.md)）。不足 8 張時用「家奴」補位：2/2/2/2、沒有技能、不屬於任何陣營，是唯一可以重複放的卡。
 - 不自動抽牌，只能靠技能從牌庫抽，手牌上限 5 張。
 - 雙方的牌組名單公開，手牌與牌庫內容不公開（暗牌）。
 - 隨機決定先攻，輪流把一張手牌放到空格。
@@ -36,10 +37,11 @@
 
 ## 程式架構
 - `src/engine/engine.ts`：純 TypeScript 對戰規則，負責結算流程、翻牌與計分。
-- `src/engine/skills.ts`：以參考技能 ID 註冊的技能效果。
+- `src/engine/skills.ts`、`src/engine/skills-advanced.ts`：以參考技能 ID 註冊的技能效果（Lv1／Lv2～Lv5）；共用型別與工具在 `src/engine/skill-kit.ts`。
 - `src/engine/board.ts`：棋盤幾何（相鄰、方向）。
 - `src/engine/ai.ts`：Alpha-Beta 搜尋，逐步加深並限制思考時間。簡單＝看 1 步加上隨機，普通＝最多看 2 步、1 秒，困難＝最多看 3 步（剩 6 格以下時嘗試算到終局）、2 秒。時間到就採用最後一層完整算完的結果，第一層一定會算完。
-- `src/main.ts` 與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。牌組及 AI 難度使用瀏覽器本機儲存。
+- `src/profile/profile.ts`：玩家個人檔案（收藏、等級、突破調整、牌組、金幣、進度），目前存在瀏覽器本機。
+- `src/main.ts` 與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。有練習模式（只能用擁有的武將）與開發者模式（只在 `npm run dev`／`npm start` 時出現，可用全部武將並一鍵設定雙方等級）。
 
 ## 後續規劃
 - 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。
