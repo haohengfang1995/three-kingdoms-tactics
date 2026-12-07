@@ -60,15 +60,19 @@ export interface CardInstance {
  *   silence 技能失效（翻面後仍保留）
  *   noattack 不能攻擊
  *   fangshu 方術：抵消接下來 n 次扣點（原創補案）
+ *   buff    暫時加點：四邊 +n，到期移除（整軍令、留衛）
  */
-export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack' | 'fangshu';
+export type StatusKind = 'muliao' | 'mulian' | 'jushou' | 'hongyan' | 'jinshui' | 'yeyan' | 'chain' | 'silence' | 'noattack' | 'fangshu' | 'buff';
 
 export interface Status {
   kind: StatusKind;
   /** 層數或剩餘次數 */
   n: number;
-  /** 到期時機：player 的下一個回合開始（start）或回合結束（end）；省略表示不會自然到期 */
-  until?: { player: Player; phase: 'start' | 'end' };
+  /**
+   * 到期時機：player 的回合開始（start）或回合結束（end）第 count 次出現時（預設 1）；
+   * 省略表示不會自然到期
+   */
+  until?: { player: Player; phase: 'start' | 'end'; count?: number };
 }
 
 /** 玩家層級的待生效效果 */
@@ -77,6 +81,8 @@ export interface PlayerEffects {
   nextCardDefects: boolean;
   /** 這名玩家下一張打出的牌技能失效到回合結束；值為施放者 uid，0 表示沒有（于禁【禁聲】） */
   silenceNextBy: number;
+  /** silenceNextBy 的技能失效是永久的（于禁【禁言】），否則到回合結束 */
+  silenceNextForever: boolean;
   /** 這名玩家下一張牌若放在施放者旁邊，到回合結束不能攻擊；值為施放者 uid（魯肅【締約】） */
   noAttackNearBy: number;
   /** 這名玩家下一張打出的牌四邊各加這個值（蔡文姬離殤給的悲憤，原創補案） */

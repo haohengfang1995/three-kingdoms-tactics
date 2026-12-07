@@ -1,0 +1,205 @@
+import { CARD_MAP } from './cards';
+import { adjacentCells, other, SIDES } from './board';
+import type { CardInstance, Faction, GameState, Player, Side, Status, StatusKind } from './types';
+
+/* 技能共用的型別與小工具：skills.ts（Lv1）與 skills-advanced.ts（Lv2～Lv5）都從這裡取用。 */
+
+/** 一次比點的資料 */
+export interface Attack {
+  from: number;
+  target: number;
+  /** 攻擊者用來比點的邊 */
+  atkSide: Side;
+  /** 防守者被比的邊 */
+  defSide: Side;
+  atk: number;
+  def: number;
+  /** 攻擊者是不是當步登場的牌 */
+  entering: boolean;
+  /** 目標與攻擊者相鄰（箭矢隔空攻擊時為 false） */
+  adjacent: boolean;
+}
+
+/** 引擎提供給技能的操作 */
+export interface SkillContext {
+  readonly s: GameState;
+  /** 場上某格某邊的實際點數 */
+  stat(cell: number, side: Side): number;
+  /** 場上某格四邊總和 */
+  total(cell: number): number;
+  /** 手牌某張卡某邊的點數 */
+  handSide(card: CardInstance, side: Side): number;
+  /** 手牌某張卡的四邊總和 */
+  handTotal(card: CardInstance): number;
+  /** 調整點數（經過天香、國色等光環），sides 省略表示四邊 */
+  adjust(card: CardInstance, delta: number, sides?: readonly Side[]): void;
+  /** 把某格的牌翻給 to；attack 為 true 表示比點造成的翻面（會被抵抗翻面的狀態擋下）。回傳是否翻成功 */
+  flip(cell: number, to: Player, by: number, opts?: { attack?: boolean }): boolean;
+  /** 給予狀態；同種狀態取較大的層數。回傳是否成功（業炎可能被天香擋下） */
+  addStatus(card: CardInstance, status: Status): boolean;
+  hasStatus(card: CardInstance, kind: StatusKind): boolean;
+  /** 帶種子的亂數：0～n-1 */
+  random(n: number): number;
+  /** 隨機挑一個；空陣列回傳 undefined */
+  pick<T>(items: readonly T[]): T | undefined;
+  /** 讓某格的牌離場（不回手牌、不計分） */
+  leave(cell: number): void;
+  /** 在空格召喚一張牌；token 為 true 時是分身 */
+  summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null;
+  /** 把牌變成另一名武將（重設增減與狀態） */
+  transform(card: CardInstance, defId: string, level: number): void;
+  /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
+  draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
+  /** 把場上的牌移到空格並重新入場（登場技能與登場比點）。回傳翻轉的格子 */
+  reenter(from: number, to: number): number[];
+  /** 把場上的牌收回某玩家手中（重設增減與狀態） */
+  returnToHand(cell: number, player: Player): void;
+  /** 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo。回傳被翻轉的格子 */
+  attack(cell: number, opts?: { only?: number; forcedTo?: Player }): number[];
+  /** 記錄技能發動訊息 */
+  say(card: CardInstance, skillId: string, text: string): void;
+}
+
+export interface SkillHandler {
+  /** 預設的技能名稱；畫面顯示仍以 levels.ts 的名稱為準 */
+  name: string;
+  /** 登場，比點之前。回傳 'skipAttack' 表示這張牌不進行登場比點 */
+  onEnter?(ctx: SkillContext, cell: number): void | 'skipAttack';
+  /** 其他牌放上棋盤後、該牌登場技能之前。回傳 true 表示攔截：該牌不發動登場技能也不比點 */
+  onOtherEnter?(ctx: SkillContext, cell: number, entered: number): boolean | void;
+  /** 對手的回合開始，對手出牌之前 */
+  onOpponentTurnStart?(ctx: SkillContext, cell: number): void;
+  /** 持有者的回合開始，出牌之前 */
+  onTurnStart?(ctx: SkillContext, cell: number): void;
+  /** 持有者的回合結束 */
+  onTurnEnd?(ctx: SkillContext, cell: number): void;
+  /** 改變比點：攻擊方 */
+  modifyAttack?(ctx: SkillContext, a: Attack): void;
+  /** 改變比點：防守方（每次被攻擊都會呼叫） */
+  modifyDefense?(ctx: SkillContext, a: Attack): void;
+  /** 比點時較低的一邊獲勝（攻防任一方有此技能即適用） */
+  lowerWins?: boolean;
+  /** 被攻擊時不論點數都會翻面 */
+  alwaysFlipped?: boolean;
+  /** 攻擊範圍：arrow 穿過空格打第一張牌（箭矢），line 打同一直線上任何牌（雷擊） */
+  reach?: 'arrow' | 'arrowThrough' | 'line' | 'pierce';
+  /** 集智：持有方在場時，沒有技能的敵牌可被己方任意攻擊翻面 */
+  skilllessFall?: boolean;
+  /** 在場時阻止某張牌取得某種狀態（禁酒、馭獸） */
+  blocksStatus?(holder: CardInstance, target: CardInstance, kind: StatusKind): boolean;
+  /** 對手的回合結束，對手的回合結束技能之後 */
+  onOpponentTurnEnd?(ctx: SkillContext, cell: number): void;
+  /** 從贏得了的目標中只隨機翻一張（雷擊） */
+  pickOne?: boolean;
+  /** 鎖定技：技能失效時仍會發動 */
+  locked?: boolean;
+  /** 將被比點翻面時。回傳原因字串表示擋下（可在這裡讓自己離場或換將） */
+  beforeFlipped?(ctx: SkillContext, cell: number, by: number): string | null;
+  /** 被攻擊時、比點之前。回傳 true 表示改由防守方反翻攻擊者，這次比點取消 */
+  interceptAttack?(ctx: SkillContext, cell: number, a: Attack): boolean;
+  /** 這張牌主動比點之後（戰後）。flipped 為這次翻轉的格子，sides 為成功翻轉時用到的邊 */
+  afterAttack?(ctx: SkillContext, cell: number, flipped: number[], sides: Side[], entering: boolean): void;
+  /** 自己被翻面之後。prevOwner 為翻面前的持有者 */
+  onFlipped?(ctx: SkillContext, cell: number, prevOwner: Player): void;
+  /** 相鄰的友軍被翻面之後（友軍指翻面前與自己同一方） */
+  onAllyFlipped?(ctx: SkillContext, cell: number, flippedCell: number, to: Player): void;
+  /** 相鄰友軍主動比點並翻轉其他牌之後 */
+  onAllyFlips?(ctx: SkillContext, cell: number, allyCell: number): void;
+  /** 對局結束前 */
+  onGameEnd?(ctx: SkillContext, cell: number): void;
+  /** 光環：在場時改變任何一次點數調整 */
+  adjustAura?(holder: CardInstance, target: CardInstance, delta: number): number;
+}
+
+// ───────── 共用小工具 ─────────
+
+export const cardAt = (ctx: SkillContext, cell: number) => ctx.s.board[cell];
+export const ownersAround = (ctx: SkillContext, cell: number, p: Player) =>
+  adjacentCells(cell).filter((n) => cardAt(ctx, n)?.owner === p);
+export const lowestTotal = (ctx: SkillContext, cells: number[]) =>
+  cells.reduce((a, b) => (ctx.total(b) < ctx.total(a) ? b : a));
+export const weakestSide = (ctx: SkillContext, cell: number, among: readonly Side[] = SIDES) =>
+  among.reduce((a, b) => (ctx.stat(cell, b) < ctx.stat(cell, a) ? b : a));
+/** 只觸發一次的紀錄；回傳 true 表示這次是第一次 */
+export function once(card: CardInstance, key: string): boolean {
+  if (card.marks[key]) return false;
+  card.marks[key] = 1;
+  return true;
+}
+/** 每回合一次；回傳 true 表示本回合還沒用過 */
+export function oncePerTurn(ctx: SkillContext, card: CardInstance, key: string): boolean {
+  const mark = ctx.s.turnNo + 1;
+  if (card.marks[key] === mark) return false;
+  card.marks[key] = mark;
+  return true;
+}
+
+/** 首次受攻擊時防守邊 +1 的共用寫法 */
+export function firstDefense(id: string, name: string, cond: (ctx: SkillContext, a: Attack) => boolean): SkillHandler {
+  return {
+    name,
+    modifyDefense(ctx, a) {
+      const me = cardAt(ctx, a.target)!;
+      if (!once(me, `${id}:first`)) return;
+      if (!cond(ctx, a)) return;
+      a.def += 1;
+      ctx.say(me, id, '本次防守邊 +1');
+    },
+  };
+}
+
+/** 登場時給自己狀態 */
+export function selfStatus(id: string, name: string, make: (ctx: SkillContext, me: CardInstance) => Status, text: string): SkillHandler {
+  return {
+    name,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (ctx.addStatus(me, make(ctx, me))) ctx.say(me, id, text);
+    },
+  };
+}
+
+/** 業炎N：登場時相鄰敵軍中業炎 */
+export function yeyan(id: string, n: number): SkillHandler {
+  return {
+    name: `業炎${n}`,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let hit = 0;
+      for (const f of ownersAround(ctx, cell, other(me.owner))) {
+        if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
+      }
+      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，各邊 -${n}`);
+    },
+  };
+}
+
+/** 雙雄：若並非本回合入場，原本要翻面時改換成同級的另一人 */
+export function twin(id: string, to: string, toName: string): SkillHandler {
+  return {
+    name: '雙雄',
+    beforeFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo) return null;
+      ctx.say(me, id, `換成${toName}`);
+      ctx.transform(me, to, me.level);
+      return '雙雄';
+    },
+  };
+}
+
+/** 魏王、蜀王、吳王：己方回合結束時，每有一名相鄰的己方同陣營武將就抽一張牌 */
+export function king(id: string, name: string, faction: Faction): SkillHandler {
+  return {
+    name,
+    onTurnEnd(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const n = ownersAround(ctx, cell, me.owner).filter((a) => CARD_MAP[cardAt(ctx, a)!.defId].faction === faction).length;
+      if (!n) return;
+      const got = ctx.draw(me.owner, n);
+      ctx.say(me, id, got ? `相鄰 ${n} 名同陣營友軍，抽 ${got} 張` : `相鄰 ${n} 名同陣營友軍，但手牌已滿或牌庫已空`);
+    },
+  };
+}
+
+export const isQun = (card: CardInstance) => CARD_MAP[card.defId].faction === 'qun';

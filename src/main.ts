@@ -27,8 +27,9 @@ const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
   silence: ['封', '技能失效'],
   noattack: ['止', '本回合不能攻擊'],
   fangshu: ['術', '方術：抵消扣點'],
+  buff: ['增', '暫時加點'],
 };
-const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${['yeyan', 'hongyan', 'fangshu'].includes(st.kind) ? `（${st.n}）` : ''}`;
+const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${['yeyan', 'hongyan', 'fangshu', 'buff'].includes(st.kind) ? `（${st.n}）` : ''}`;
 
 function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
   const def = CARD_MAP[card.defId];
