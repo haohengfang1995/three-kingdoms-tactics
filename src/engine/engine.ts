@@ -205,6 +205,10 @@ class Resolver implements SkillContext {
     return totalStat(this.s, cell);
   }
 
+  base(card: CardInstance): Stats {
+    return baseStats(card);
+  }
+
   handSide(card: CardInstance, side: Side) {
     return handStat(card, side);
   }
@@ -362,18 +366,57 @@ class Resolver implements SkillContext {
   }
 
   /** 把場上的牌移到空格並重新入場：登場技能與登場比點。回傳翻轉的格子 */
-  reenter(from: number, to: number): number[] {
+  /** 嚴整在場時，棋盤上的單位一律不能移位 */
+  private moveBlocked(): boolean {
+    return this.s.board.some((c) => c && handlersOf(c).some(([, h]) => h.blocksMove));
+  }
+
+  /** 移動後的反應：移動者自己的技能（奮迅），再來是全場觀察移動的技能（絆索、飛索、奮勇） */
+  private afterMove(card: CardInstance, from: number) {
+    const to = this.s.board.indexOf(card);
+    if (to < 0) return;
+    this.each(to, (h) => h.onMoved?.(this, to, from));
+    for (let i = 0; i < 9; i++) {
+      const at = this.s.board.indexOf(card);
+      if (at < 0) return;
+      if (i !== at) this.each(i, (h) => h.onUnitMoved?.(this, i, at, from));
+    }
+  }
+
+  move(from: number, to: number): boolean {
     const card = this.s.board[from];
-    if (!card || this.s.board[to]) return [];
+    if (!card || from === to || this.s.board[to] || this.moveBlocked()) return false;
     this.s.board[from] = null;
     this.s.board[to] = card;
-    card.placedAt = this.s.turnNo;
     this.events.push({ type: 'move', from, to, uid: card.uid });
+    this.afterMove(card, from);
+    return true;
+  }
+
+  swap(a: number, b: number): boolean {
+    const ca = this.s.board[a], cb = this.s.board[b];
+    if (!ca || !cb || a === b || this.moveBlocked()) return false;
+    this.s.board[a] = cb;
+    this.s.board[b] = ca;
+    this.events.push({ type: 'move', from: a, to: b, uid: ca.uid }, { type: 'move', from: b, to: a, uid: cb.uid });
+    this.afterMove(ca, a);
+    this.afterMove(cb, b);
+    return true;
+  }
+
+  reenter(from: number, to: number): number[] {
+    const card = this.s.board[from];
+    if (!card) return [];
+    if (from !== to && !this.move(from, to)) return [];
+    const at = this.s.board.indexOf(card);
+    if (at < 0) return [];
+    card.placedAt = this.s.turnNo;
     let skip = false;
-    this.each(to, (h) => {
-      if (h.onEnter?.(this, to) === 'skipAttack') skip = true;
+    this.each(at, (h) => {
+      if (h.onEnter?.(this, at) === 'skipAttack') skip = true;
     });
-    return skip ? [] : this.attack(to, { entering: true });
+    const now = this.s.board.indexOf(card);
+    return skip || now < 0 ? [] : this.attack(now, { entering: true });
   }
 
   returnToHand(cell: number, player: Player) {
@@ -522,7 +565,8 @@ class Resolver implements SkillContext {
 
     // 戰後：仍是自己的牌才發動
     if (this.s.board[cell]?.owner === attacker) {
-      for (const h of mine) h.afterAttack?.(this, cell, flipped, sides, entering);
+      const hit = attacks.map((a) => a.target);
+      for (const h of mine) h.afterAttack?.(this, cell, flipped, sides, entering, hit);
     }
     // 協同：相鄰友軍翻轉其他牌之後；協戰：任一友軍翻轉其他牌之後
     if (flipped.length) {
@@ -606,23 +650,26 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
 
   // 3. 其他牌的反應
   let intercepted = false;
-  // 進場的牌若被反應技能移走（離場、收回）或換了位置，就不再有後續
-  const stillThere = () => s.board[move.cell] === card;
-  for (let cell = 0; cell < 9 && !intercepted; cell++) {
-    if (cell === move.cell || !s.board[cell]) continue;
+  // 進場的牌可能被反應技能換位（機進），所以每次都重新找它的位置；被移走（離場、收回）就不再有後續
+  const where = () => s.board.indexOf(card);
+  const others = s.board.filter((c): c is CardInstance => !!c && c !== card);
+  for (const other of others) {
+    if (intercepted || where() < 0) break;
+    const cell = s.board.indexOf(other);
+    if (cell < 0) continue;
     r.each(cell, (h) => {
       if (intercepted) return;
-      if (h.onOtherEnter?.(r, cell, move.cell) || !stillThere()) intercepted = true;
+      if (h.onOtherEnter?.(r, cell, where()) || where() < 0) intercepted = true;
     });
   }
 
-  // 4、5. 登場技能與比點
-  if (!intercepted) {
+  // 4、5. 登場技能與比點（登場技能可能讓這張牌移動，例如奇襲、衝陣）
+  if (!intercepted && where() >= 0) {
     let skipAttack = false;
-    r.each(move.cell, (h) => {
-      if (h.onEnter?.(r, move.cell) === 'skipAttack') skipAttack = true;
+    r.each(where(), (h) => {
+      if (h.onEnter?.(r, where()) === 'skipAttack') skipAttack = true;
     });
-    if (!skipAttack) r.attack(move.cell, { entering: true });
+    if (!skipAttack && where() >= 0) r.attack(where(), { entering: true });
   }
 
   // 6. 回合結束

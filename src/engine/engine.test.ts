@@ -788,12 +788,107 @@ describe('Lv2～Lv5 技能（6b）', () => {
     expect(s.board[4]).toBeNull();
   });
 
-  it('犬子：將要翻面時改由關興取代', () => {
-    let s = lv(createGame(['guanyu', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
-    s = play(s, 0, 4);
-    s = play(s, 0, 5); // 趙雲左 6 > 關羽右 3
-    expect(s.board[4]!.defId).toBe('guanxing');
+  it('犬子：將要翻面時改由張苞取代', () => {
+    let s = lv(createGame(['zhangfei', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+    s = play(s, 0, 4); // 張飛 Lv5 9/8/5/2
+    s = play(s, 0, 3); // 趙雲右 6 > 張飛左 2
+    expect(s.board[4]!.defId).toBe('zhangbao');
     expect(owner(s, 4)).toBe(0);
+  });
+});
+
+describe('Lv2～Lv5 技能（6c 移動）', () => {
+  function lv(s: GameState, p: Player, i: number, level: number) {
+    s.hands[p][i].level = level;
+    return s;
+  }
+  const at = (s: GameState, cell: number) => s.board[cell]?.defId;
+
+  it('機進：友軍登場在身旁時換位', () => {
+    let s = lv(createGame(['xiahouyuan', 'zhaoyun', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 0, 3);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 1);
+    expect([at(s, 0), at(s, 1)]).toEqual(['zhaoyun', 'xiahouyuan']);
+  });
+
+  it('鈎鐮：把隔著空格的敵人拉到身旁再比點', () => {
+    let s = lv(createGame(['pangde', ...W], ['diaochan', ...W], 1), 0, 0, 2);
+    s = play(s, 0, 2);
+    s = play(s, 0, 0);
+    expect(s.board[2]).toBeNull();
+    expect(at(s, 1)).toBe('diaochan');
+    expect(owner(s, 1)).toBe(0);
+  });
+
+  it('奇襲：與唯一的相鄰敵人互換位置', () => {
+    let s = lv(createGame(['weiyan', ...W], ['diaochan', ...W], 1), 0, 0, 3);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0);
+    expect([at(s, 0), at(s, 1)]).toEqual(['diaochan', 'weiyan']);
+    expect(owner(s, 0)).toBe(0);
+  });
+
+  it('衝陣、奮迅：朝隔格的敵人移動，移動時加 1 點', () => {
+    let s = lv(createGame(['dingfeng', ...W], ['diaochan', ...W], 1), 0, 0, 3);
+    s = play(s, 0, 2);
+    s = play(s, 0, 0);
+    expect(s.board[0]).toBeNull();
+    expect(stats(s, 1)).toEqual([7, 8, 7, 8]);
+    expect(owner(s, 2)).toBe(0);
+  });
+
+  it('武聖：只攻到一個單位時把它向後推一格', () => {
+    let s = lv(createGame(['guanyu', ...W], ['diaochan', ...W], 1), 0, 0, 4);
+    s = play(s, 0, 1);
+    s = play(s, 0, 0);
+    expect(s.board[1]).toBeNull();
+    expect(at(s, 2)).toBe('diaochan');
+  });
+
+  it('雲遊：敵軍放到旁邊時轉往空格重新入場', () => {
+    // 左慈 Lv2 也有分身（一半機會召喚），挑一個沒召喚分身的種子
+    let s = createGame([], [], 0);
+    for (let seed = 1; ; seed++) {
+      s = play(lv(createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, seed), 0, 0, 2), 0, 4);
+      if (!s.board.some((c) => c?.token)) break;
+    }
+    const uid = s.board[4]!.uid;
+    s = play(s, 0, 1);
+    expect(s.board[4]?.uid).not.toBe(uid);
+    expect(s.board.some((c) => c?.uid === uid)).toBe(true);
+  });
+
+  it('義重：將被翻轉時改在友軍旁的空位重新入場', () => {
+    let s = lv(createGame(['zhaoyun', 'chengong', ...W.slice(1)], ['zhaoyun', 'zhoutai', ...W.slice(1)], 0), 0, 1, 3);
+    s = play(s, 0, 0);
+    s = play(s, 0, 8);
+    s = play(s, 0, 4); // 陳宮
+    const uid = s.board[4]!.uid;
+    s = play(s, 0, 7); // 周泰上 8 > 陳宮下 4
+    const now = s.board.findIndex((c) => c?.uid === uid);
+    expect([1, 3]).toContain(now);
+    expect(owner(s, now)).toBe(0);
+  });
+
+  it('嚴整：棋盤上的單位不能移位', () => {
+    let s = lv(createGame(['xuhuang', 'dingfeng', ...W.slice(1)], ['zhaoyun', 'diaochan', ...W.slice(1)], 0), 0, 0, 3);
+    lv(s, 0, 1, 2);
+    s = play(s, 0, 8);
+    s = play(s, 0, 6);
+    s = play(s, 0, 0); // 丁奉的衝陣被擋下
+    expect(at(s, 0)).toBe('dingfeng');
+  });
+
+  it('絆索：敵人移到身旁時把它翻面', () => {
+    let s = lv(createGame(['zhurong', 'diaochan', ...W.slice(1)], ['zhaoyun', 'dingfeng', ...W.slice(1)], 0), 0, 0, 3);
+    lv(s, 1, 1, 2);
+    s = play(s, 0, 4); // 祝融
+    s = play(s, 0, 8);
+    s = play(s, 0, 2); // 貂蟬
+    s = play(s, 0, 0); // 丁奉衝陣移到 1，被絆索翻面
+    expect(at(s, 1)).toBe('dingfeng');
+    expect(owner(s, 1)).toBe(0);
   });
 });
 

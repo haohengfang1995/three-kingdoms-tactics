@@ -1281,6 +1281,211 @@ export const ADVANCED_SKILLS: Record<string, SkillHandler> = {
       if (flipped.length) cardAt(ctx, cell)!.marks['1979:broken'] = 1;
     },
   },
+
+  // ── 6c：移動與重新入場 ──
+
+  // 機進：友軍登場在身旁時換位並出擊，每回合一次
+  '1809': {
+    name: '機進',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      if (cardAt(ctx, entered)!.owner !== me.owner || sideToward(cell, entered) === null || !oncePerTurn(ctx, me, '1809:turn')) return;
+      if (!ctx.swap(cell, entered)) return;
+      ctx.say(me, '1809', '與進場友軍換位並出擊');
+      ctx.attack(entered);
+    },
+  },
+
+  // 機動：友軍登場在身旁時換位並出擊。敵軍放在身旁時改為後退一格再攻擊，每回合一次
+  '1810': {
+    name: '機動',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      const side = sideToward(cell, entered);
+      if (side === null || !oncePerTurn(ctx, me, '1810:turn')) return;
+      if (cardAt(ctx, entered)!.owner === me.owner) {
+        if (!ctx.swap(cell, entered)) return;
+        ctx.say(me, '1810', '與進場友軍換位並出擊');
+        ctx.attack(entered);
+        return;
+      }
+      const back = neighbor(cell, opposite(side));
+      if (back === null || !ctx.move(cell, back)) return;
+      ctx.say(me, '1810', '後退一格再攻擊');
+      ctx.attack(back);
+    },
+  },
+
+  // 鈎鐮：入場拉近隔著空格的敵人
+  '1401': {
+    name: '鈎鐮',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let n = 0;
+      for (const sd of SIDES) {
+        const mid = neighbor(cell, sd);
+        const far = mid === null ? null : neighbor(mid, sd);
+        if (mid === null || far === null || cardAt(ctx, mid) || cardAt(ctx, far)?.owner !== other(me.owner)) continue;
+        if (ctx.move(far, mid)) n++;
+      }
+      if (n) ctx.say(me, '1401', `拉近 ${n} 名敵人`);
+    },
+  },
+
+  // 奇襲：登場時若正好只有一個相鄰敵人，便與它互換位置
+  '1971': {
+    name: '奇襲',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foes = ownersAround(ctx, cell, other(me.owner));
+      if (foes.length !== 1 || !ctx.swap(cell, foes[0])) return;
+      ctx.say(me, '1971', '與唯一的相鄰敵人互換位置');
+    },
+  },
+
+  // 進諫：登場時若旁邊只有一名友軍，與該友軍換格
+  '1094': {
+    name: '進諫',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const allies = ownersAround(ctx, cell, me.owner);
+      if (allies.length !== 1 || !ctx.swap(cell, allies[0])) return;
+      ctx.say(me, '1094', '與唯一的相鄰友軍換格');
+    },
+  },
+
+  // 衝陣：登場時若正好有一個隔格敵人，就朝它移動
+  '1148': {
+    name: '衝陣',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const mids = SIDES.flatMap((sd) => {
+        const mid = neighbor(cell, sd);
+        const far = mid === null ? null : neighbor(mid, sd);
+        return mid !== null && far !== null && !cardAt(ctx, mid) && cardAt(ctx, far)?.owner === other(me.owner) ? [mid] : [];
+      });
+      if (mids.length !== 1 || !ctx.move(cell, mids[0])) return;
+      ctx.say(me, '1148', '朝隔格的敵人衝鋒');
+    },
+  },
+
+  // 武聖：若自己只攻到一個單位，將它向後推一格，或由自己後退一格
+  '1871': {
+    name: '武聖',
+    afterAttack(ctx, cell, _flipped, _sides, _entering, targets) {
+      if (targets.length !== 1 || !cardAt(ctx, targets[0])) return;
+      const me = cardAt(ctx, cell)!;
+      const t = targets[0];
+      const dir = SIDES.find((sd) => {
+        for (let n = neighbor(cell, sd); n !== null; n = neighbor(n, sd)) if (n === t) return true;
+        return false;
+      });
+      if (dir === undefined) return;
+      const behind = neighbor(t, dir);
+      if (behind !== null && ctx.move(t, behind)) {
+        ctx.say(me, '1871', '把目標向後推一格');
+        return;
+      }
+      const back = neighbor(cell, opposite(dir));
+      if (back !== null && ctx.move(cell, back)) ctx.say(me, '1871', '自己後退一格');
+    },
+  },
+
+  // 蠻喝：攻擊之後將相鄰敵軍逼退一格
+  '1264': {
+    name: '蠻喝',
+    afterAttack(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      let n = 0;
+      for (const sd of SIDES) {
+        const t = neighbor(cell, sd);
+        const behind = t === null ? null : neighbor(t, sd);
+        if (t === null || behind === null || cardAt(ctx, t)?.owner !== other(me.owner)) continue;
+        if (ctx.move(t, behind)) n++;
+      }
+      if (n) ctx.say(me, '1264', `逼退 ${n} 名相鄰敵軍`);
+    },
+  },
+
+  // 雁鶴：翻轉敵人之後旋轉自身各邊的數值方向，再次入場（每回合一次）
+  '1416': {
+    name: '雁鶴',
+    afterAttack(ctx, cell, flipped) {
+      const me = cardAt(ctx, cell)!;
+      if (!flipped.length || !oncePerTurn(ctx, me, '1416:turn')) return;
+      const base = ctx.base(me);
+      const v = SIDES.map((sd) => base[sd] + me.mods[sd]);
+      for (const sd of SIDES) me.mods[sd] = v[(sd + 3) % 4] - base[sd];
+      ctx.say(me, '1416', '各邊數值順時針旋轉，再次入場');
+      ctx.reenter(cell, cell);
+    },
+  },
+
+  // 雲遊、仙遊：若並非本回合登場，有敵軍／任一單位放到旁邊時，自己轉往隨機空格重新入場
+  '1388': wander('1388', '雲遊', true),
+  '1389': wander('1389', '仙遊', false),
+
+  // 義重、義誓：將被翻轉且非本回合登場時，改在友軍旁的隨機空位重新入場（義誓：否則移除自身）
+  '1098': loyal('1098', '義重', false),
+  '1099': loyal('1099', '義誓', true),
+
+  // 激蕩：若自己非本回合才登場，身旁友軍進場時自己也觸發重新進場
+  '1183': {
+    name: '激蕩',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo || cardAt(ctx, entered)!.owner !== me.owner || sideToward(cell, entered) === null) return;
+      ctx.say(me, '1183', '友軍進場，自己也重新進場');
+      ctx.reenter(cell, cell);
+    },
+  },
+
+  // 嚴整：棋盤上的單位一律不能移位。鎖定
+  '1168': { name: '嚴整', locked: true, blocksMove: true },
+
+  // 絆索：敵人移到自己旁邊時，把它翻面；飛索：敵人進行任何移動時，把它翻面
+  '1274': snare('1274', '絆索', true),
+  '1275': snare('1275', '飛索', false),
+
+  // 奮迅：自己移動時加 1 點
+  '1149': {
+    name: '奮迅',
+    onMoved(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.adjust(me, 1);
+      ctx.say(me, '1149', '移動，各邊 +1');
+    },
+  },
+
+  // 奮勇：己方單位進行移動時，移動的單位加 1 點
+  '1133': {
+    name: '奮勇',
+    onMoved(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.adjust(me, 1);
+      ctx.say(me, '1133', '移動，各邊 +1');
+    },
+    onUnitMoved(ctx, cell, moved) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, moved);
+      if (!t || t.owner !== me.owner) return;
+      ctx.adjust(t, 1);
+      ctx.say(me, '1133', `${CARD_MAP[t.defId].name} 移動，各邊 +1`);
+    },
+  },
+
+  // 鈎索：觸發伏擊時，將新入場的敵人拖到身旁（隔一個空格進場的敵人會被拖到相鄰格，讓伏擊發動）
+  '1334': {
+    name: '鈎索',
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      if (cardAt(ctx, entered)!.owner === me.owner || me.marks['1331:used']) return;
+      const mid = SIDES.map((sd) => neighbor(cell, sd)).find((m) =>
+        m !== null && !cardAt(ctx, m) && SIDES.some((sd) => neighbor(m, sd) === entered && neighbor(cell, sd) === m));
+      if (mid === undefined || mid === null || !ctx.move(entered, mid)) return;
+      ctx.say(me, '1334', '把新入場的敵人拖到身旁');
+    },
+  },
 };
 
 // ───────── 6b 的共用寫法 ─────────
@@ -1515,3 +1720,54 @@ function removeHongyan(id: string, name: string, adjacentOnly: boolean): SkillHa
   };
 }
 
+
+// ───────── 6c 的共用寫法 ─────────
+
+function wander(id: string, name: string, enemyOnly: boolean): SkillHandler {
+  return {
+    name,
+    onOtherEnter(ctx, cell, entered) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo || sideToward(cell, entered) === null) return;
+      if (enemyOnly && cardAt(ctx, entered)!.owner === me.owner) return;
+      const dest = ctx.pick(ctx.s.board.flatMap((c, i) => (c ? [] : [i])));
+      if (dest === undefined) return;
+      ctx.say(me, id, '轉往空格重新入場');
+      ctx.reenter(cell, dest);
+    },
+  };
+}
+
+function loyal(id: string, name: string, removeIfNew: boolean): SkillHandler {
+  return {
+    name,
+    beforeFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (me.placedAt === ctx.s.turnNo) {
+        if (!removeIfNew) return null;
+        ctx.say(me, id, '本回合登場，改為移除自身');
+        ctx.leave(cell);
+        return name;
+      }
+      const spots = [...new Set(unitsOf(ctx, me.owner, cell).flatMap((a) => adjacentCells(a)))].filter((i) => i !== cell && !cardAt(ctx, i));
+      const dest = ctx.pick(spots);
+      if (dest === undefined) return null;
+      ctx.say(me, id, '改在友軍旁的空位重新入場');
+      ctx.reenter(cell, dest);
+      return cardAt(ctx, cell) ? null : name;
+    },
+  };
+}
+
+function snare(id: string, name: string, adjacentOnly: boolean): SkillHandler {
+  return {
+    name,
+    onUnitMoved(ctx, cell, moved) {
+      const me = cardAt(ctx, cell)!;
+      const t = cardAt(ctx, moved);
+      if (!t || t.owner === me.owner || (adjacentOnly && sideToward(cell, moved) === null)) return;
+      ctx.say(me, id, `${CARD_MAP[t.defId].name} 移動，把它翻面`);
+      ctx.flip(moved, me.owner, cell);
+    },
+  };
+}

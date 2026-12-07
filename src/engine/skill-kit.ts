@@ -1,6 +1,6 @@
 import { CARD_MAP } from './cards';
 import { adjacentCells, other, SIDES } from './board';
-import type { CardInstance, Faction, GameState, Player, Side, Status, StatusKind } from './types';
+import type { CardInstance, Faction, GameState, Player, Side, Stats, Status, StatusKind } from './types';
 
 /* 技能共用的型別與小工具：skills.ts（Lv1）與 skills-advanced.ts（Lv2～Lv5）都從這裡取用。 */
 
@@ -27,6 +27,8 @@ export interface SkillContext {
   stat(cell: number, side: Side): number;
   /** 場上某格四邊總和 */
   total(cell: number): number;
+  /** 這張牌在目前等級、未經增減的四邊點數 */
+  base(card: CardInstance): Stats;
   /** 手牌某張卡某邊的點數 */
   handSide(card: CardInstance, side: Side): number;
   /** 手牌某張卡的四邊總和 */
@@ -52,8 +54,12 @@ export interface SkillContext {
   transform(card: CardInstance, defId: string, level: number): void;
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
-  /** 把場上的牌移到空格並重新入場（登場技能與登場比點）。回傳翻轉的格子 */
+  /** 把場上的牌移到空格並重新入場（登場技能與登場比點）；to 等於 from 時原地重新入場。回傳翻轉的格子 */
   reenter(from: number, to: number): number[];
+  /** 把場上的牌移到空格；嚴整在場或目標有牌時失敗 */
+  move(from: number, to: number): boolean;
+  /** 兩張場上的牌互換位置；嚴整在場時失敗 */
+  swap(a: number, b: number): boolean;
   /** 把場上的牌收回某玩家手中（重設增減與狀態） */
   returnToHand(cell: number, player: Player): void;
   /**
@@ -102,8 +108,8 @@ export interface SkillHandler {
   beforeFlipped?(ctx: SkillContext, cell: number, by: number): string | null;
   /** 被攻擊時、比點之前。回傳 true 表示改由防守方反翻攻擊者，這次比點取消 */
   interceptAttack?(ctx: SkillContext, cell: number, a: Attack): boolean;
-  /** 這張牌主動比點之後（戰後）。flipped 為這次翻轉的格子，sides 為成功翻轉時用到的邊 */
-  afterAttack?(ctx: SkillContext, cell: number, flipped: number[], sides: Side[], entering: boolean): void;
+  /** 這張牌主動比點之後（戰後）。flipped 為這次翻轉的格子，sides 為成功翻轉時用到的邊，targets 為這次比點的所有目標 */
+  afterAttack?(ctx: SkillContext, cell: number, flipped: number[], sides: Side[], entering: boolean, targets: number[]): void;
   /** 自己被翻面之後。prevOwner 為翻面前的持有者，by 為造成翻面的格子 */
   onFlipped?(ctx: SkillContext, cell: number, prevOwner: Player, by: number): void;
   /** 被攻擊、比點後仍未被翻面時 */
@@ -116,6 +122,12 @@ export interface SkillHandler {
   onCardsDrawn?(ctx: SkillContext, cell: number, player: Player, n: number): void;
   /** 場上有任何單位離場之後 */
   onAnyLeave?(ctx: SkillContext, cell: number, left: CardInstance): void;
+  /** 在場時棋盤上的單位一律不能移位（嚴整） */
+  blocksMove?: boolean;
+  /** 自己移動之後（from 為原本的格子） */
+  onMoved?(ctx: SkillContext, cell: number, from: number): void;
+  /** 場上有其他單位移動之後（moved 為移動後的格子） */
+  onUnitMoved?(ctx: SkillContext, cell: number, moved: number, from: number): void;
   /** 在場時阻止某玩家抽牌（禁宵、閉月） */
   blocksDraw?(ctx: SkillContext, holder: CardInstance, player: Player): boolean;
   /** 相鄰的友軍被翻面之後（友軍指翻面前與自己同一方） */
