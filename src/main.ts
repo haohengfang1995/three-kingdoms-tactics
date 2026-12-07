@@ -6,6 +6,7 @@ import { chooseMove, type Difficulty } from './engine/ai';
 import type { CardDef, CardInstance, DeckEntry, Faction, GameEvent, GameState, Player, Stats, Status } from './engine/types';
 import { activeDeck, deckEntries, deckProblem, fillWithJianu, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
+import { CHAPTERS, clearStage, deckLabel, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
 const HUMAN: Player = 0;
@@ -56,14 +57,18 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // ───────── 個人檔案與模式 ─────────
 /**
+ * stage：關卡模式，依序挑戰 1-1～6-9，首次破關有獎勵。
  * practice：練習模式，只能用自己擁有的武將與家奴，沒有獎勵。
  * dev：開發者模式（只在 npm run dev 時出現），可用全部武將並自由設定等級，方便測試高等級技能。
  */
-type Mode = 'practice' | 'dev';
+type Mode = 'stage' | 'practice' | 'dev';
+const MODE_LABEL: Record<Mode, string> = { stage: '關卡', practice: '練習', dev: '開發者' };
 const DEV = import.meta.env.DEV;
 const store = new LocalProfileStore();
 let profile = store.load();
-let mode: Mode = DEV && localGet('mode') === 'dev' ? 'dev' : 'practice';
+let mode: Mode = ((m) => (m === 'practice' || (DEV && m === 'dev') ? m : 'stage'))(localGet('mode'));
+/** 關卡模式選中的關卡：預設為下一個該打的關卡 */
+let stageId = nextStage(profile)?.id ?? STAGES[STAGES.length - 1].id;
 /** 開發者模式的全體等級：雙方武將都用這個等級；個別武將可在詳情中另外指定（devLevels） */
 let devLevel = Math.min(5, Math.max(1, Number(localGet('devLevel')) || 1));
 let devLevels: Record<string, number> = loadJson('devLevels', {});
@@ -86,9 +91,9 @@ function levelFor(id: string): number {
   return mode === 'dev' ? devLevels[id] ?? devLevel : profile.collection[id]?.level ?? 1;
 }
 function tuneFor(id: string): Stats | undefined {
-  return mode === 'practice' ? profile.collection[id]?.tune : undefined;
+  return mode !== 'dev' ? profile.collection[id]?.tune : undefined;
 }
-/** 列表中可選的武將：練習模式只有擁有的 */
+/** 列表中可選的武將：關卡與練習模式只有擁有的 */
 const rosterCards = () => (mode === 'dev' ? CARDS : CARDS.filter((c) => profile.collection[c.id]));
 
 function saveDeck() {
@@ -119,7 +124,7 @@ function localSet(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* ignore */ }
 }
 function loadDeck(): string[] {
-  if (mode === 'practice') return [...activeDeck(profile).cards];
+  if (mode !== 'dev') return [...activeDeck(profile).cards];
   const d = loadJson<unknown>('devDeck', []);
   if (Array.isArray(d) && d.every((id) => id === JIANU || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
   return [];
@@ -275,6 +280,34 @@ function toggleChosen(id: string) {
   saveDeck();
 }
 
+const DIFF_LABEL: Record<Difficulty, string> = { easy: '簡單', normal: '普通', hard: '困難' };
+
+/** 關卡選擇：各章 9 關，破過的打勾、還沒解鎖的鎖住；下方是選中關卡的說明 */
+function stagePanel(): string {
+  const s = STAGE_MAP[stageId];
+  const ch = CHAPTERS[s.chapter - 1];
+  const chapters = CHAPTERS.map((c) => {
+    const stages = STAGES.filter((x) => x.chapter === c.no);
+    if (!isUnlocked(profile, stages[0].id)) return `<div class="chapter locked"><span class="ch-name">第 ${c.no} 章　${c.title}</span><span class="ch-lock">未解鎖</span></div>`;
+    const btns = stages.map((x) => {
+      const cls = [x.id === stageId ? 'on' : '', isCleared(profile, x.id) ? 'cleared' : '', x.card ? 'gift' : ''].join(' ');
+      return `<button data-stage="${x.id}" class="${cls}" ${isUnlocked(profile, x.id) ? '' : 'disabled'} title="${x.id}">${x.no}</button>`;
+    }).join('');
+    return `<div class="chapter"><span class="ch-name">第 ${c.no} 章　${c.title}</span><div class="ch-stages">${btns}</div></div>`;
+  }).join('');
+  const cleared = isCleared(profile, s.id);
+  const reward = `金幣 ${s.gold}${s.card ? `、武將「${CARD_MAP[s.card].name}」` : ''}`;
+  return `<section class="stages">
+      ${chapters}
+      <div class="stage-info">
+        <h3>${s.id}<small>${ch.title} · ${DIFF_LABEL[s.difficulty]}</small></h3>
+        <p>${esc(s.tip ?? ch.intro)}</p>
+        <p class="stage-meta">對手：${esc(deckLabel(s.deck))}</p>
+        <p class="stage-meta">首次破關：${cleared ? `<s>${reward}</s>（已領取）` : reward}</p>
+      </div>
+    </section>`;
+}
+
 function renderMenu() {
   const slots = Array.from({ length: DECK_SIZE }, (_, i) => {
     const id = chosen[i];
@@ -286,11 +319,10 @@ function renderMenu() {
   const filters: [FactionFilter, string][] = [['all', '全部'], ['wei', '魏'], ['shu', '蜀'], ['wu', '吳'], ['qun', '群']];
   const owned = rosterCards();
   const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...NPC_CARDS].map(rosterRow).join('');
-  const problem = chosen.length < DECK_SIZE ? `還差 ${DECK_SIZE - chosen.length} 名` : mode === 'practice' ? deckProblem(profile, chosen) : null;
-  const modeTabs = DEV
-    ? `<div class="seg mode-tabs">${(['practice', 'dev'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${m === 'practice' ? '練習' : '開發者'}</button>`).join('')}</div>`
-    : '';
-  const info = mode === 'practice'
+  const problem = chosen.length < DECK_SIZE ? `還差 ${DECK_SIZE - chosen.length} 名` : mode !== 'dev' ? deckProblem(profile, chosen) : null;
+  const modeTabs = `<div class="seg mode-tabs">${(DEV ? ['stage', 'practice', 'dev'] as Mode[] : ['stage', 'practice'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${MODE_LABEL[m]}</button>`).join('')}</div>`;
+  const stage = STAGE_MAP[stageId];
+  const info = mode !== 'dev'
     ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}</p>`
     : `<div class="profile-bar dev-level">全體等級（雙方）：<span class="seg">${[1, 2, 3, 4, 5].map((l) => `<button data-devlv="${l}" class="${l === devLevel ? 'on' : ''}">Lv${l}</button>`).join('')}</span>
         ${Object.keys(devLevels).length ? `<small>另有 ${Object.keys(devLevels).length} 名武將個別指定等級，點等級按鈕會清除</small>` : ''}</div>`;
@@ -306,16 +338,16 @@ function renderMenu() {
       <section class="rules">
         <p>每人帶 8 名武將（不足時可放「家奴」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。</p>
       </section>
-      <div class="toolbar">
+      ${mode === 'stage' ? stagePanel() : `<div class="toolbar">
         <div class="seg">
           ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
         </div>
-      </div>
+      </div>`}
       <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-jianu">以家奴補滿</button>' : ''}</p>
       <div class="deck">${slots}</div>
       <div class="roster ${rosterOpen ? 'open' : ''}">
         <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
-          <span>${mode === 'practice' ? '我的武將' : '武將一覽'} <small>（${owned.length} 名）</small></span><span class="caret">▾</span>
+          <span>${mode !== 'dev' ? '我的武將' : '武將一覽'} <small>（${owned.length} 名）</small></span><span class="caret">▾</span>
         </button>
         ${rosterOpen ? `
         <div class="roster-panel">
@@ -325,7 +357,7 @@ function renderMenu() {
       </div>
       ${detailId ? detailHtml(detailId) : ''}
       <div class="start-bar">
-        <button class="primary" id="start" ${problem ? 'disabled' : ''}>${problem ?? '出陣'}</button>
+        <button class="primary" id="start" ${problem ? 'disabled' : ''}>${problem ?? (mode === 'stage' ? `挑戰 ${stage.id}` : '出陣')}</button>
       </div>
     </div>`;
 
@@ -389,6 +421,12 @@ function renderMenu() {
       rerender();
     }),
   );
+  app.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((b) =>
+    b.addEventListener('click', () => {
+      stageId = b.dataset.stage!;
+      rerender();
+    }),
+  );
   app.querySelector('#roster-toggle')!.addEventListener('click', () => {
     rosterOpen = !rosterOpen;
     rerender();
@@ -439,10 +477,16 @@ let infoText = '';
 let logLines: string[] = [];
 let anim: { placed?: number; flipped: Set<number>; blocked: Set<number> } = { flipped: new Set(), blocked: new Set() };
 let aiPreview: number | null = null;
+/** 這局挑戰的關卡（關卡模式以外為 null） */
+let battleStage: Stage | null = null;
+/** 這局的結算結果；關卡局結束時寫入，避免重複結算 */
+let settled: { win: boolean; reward?: ClearResult } | null = null;
 
 function startGame() {
   const first = (Math.random() < 0.5 ? 0 : 1) as Player;
-  state = createGame(battleDeck(), randomDeck(), first);
+  battleStage = mode === 'stage' ? STAGE_MAP[stageId] : null;
+  settled = null;
+  state = createGame(battleDeck(), battleStage ? battleStage.deck : randomDeck(), first);
   selected = null;
   busy = false;
   logLines = [first === HUMAN ? '你先攻。' : '電腦先攻。'];
@@ -558,7 +602,12 @@ function renderGame() {
       doMove(selected, i);
     }),
   );
-  app.querySelector('#again')?.addEventListener('click', startGame);
+  app.querySelector('#again')?.addEventListener('click', () => {
+    // 「再打一次」重打剛才那一關，而不是破關後自動跳到的下一關
+    if (battleStage) stageId = battleStage.id;
+    startGame();
+  });
+  app.querySelector('#next-stage')?.addEventListener('click', startGame);
   app.querySelector('#menu')?.addEventListener('click', renderMenu);
 }
 
@@ -566,12 +615,39 @@ function clearAnim() {
   anim = { flipped: new Set(), blocked: new Set() };
 }
 
+/** 對局結束：關卡局獲勝時記錄破關並發放首次破關獎勵 */
+function settle() {
+  const win = score(state, HUMAN) > score(state, AI);
+  settled = { win };
+  if (!battleStage || !win) return;
+  settled.reward = clearStage(profile, battleStage.id);
+  store.save(profile);
+  const next = nextStage(profile);
+  if (next) stageId = next.id;
+}
+
+function rewardHtml(r: ClearResult): string {
+  if (!r.first) return '<p class="reward">已破過的關卡，沒有獎勵。</p>';
+  const lines = [`金幣 +${r.gold}`];
+  if (r.card) lines.push(`獲得武將「${CARD_MAP[r.card].name}」`);
+  if (r.duplicate) lines.push(`已擁有「${CARD_MAP[r.duplicate].name}」，改送金幣`);
+  if (r.allCleared) lines.push(`54 關全破！解鎖全部武將${r.unlockedCards.length ? `（新增 ${r.unlockedCards.length} 名）` : ''}，開放玩家對戰`);
+  return `<p class="reward">${lines.join('<br>')}</p>`;
+}
+
 function resultOverlay(s0: number, s1: number): string {
   const r = s0 > s1 ? ['勝', 'win'] : s0 < s1 ? ['敗', 'lose'] : ['和', 'draw'];
+  const st = battleStage;
+  const next = st && settled?.win ? nextStage(profile) : null;
+  const buttons = st
+    ? `${next ? `<button class="primary" id="next-stage">下一關 ${next.id}</button>` : ''}<button class="${next ? 'ghost' : 'primary'}" id="again">${settled?.win ? '再打一次' : '重新挑戰'}</button><button class="ghost" id="menu">返回關卡</button>`
+    : `<button class="primary" id="again">再來一局</button><button class="ghost" id="menu">換武將</button>`;
   return `<div class="overlay"><div class="result ${r[1]}">
+    ${st ? `<p class="stage-tag">關卡 ${st.id}</p>` : ''}
     <div class="big">${r[0]}</div>
     <p>你 ${s0} : ${s1} 電腦</p>
-    <div class="row"><button class="primary" id="again">再來一局</button><button class="ghost" id="menu">換武將</button></div>
+    ${st && settled?.reward ? rewardHtml(settled.reward) : st && !settled?.win ? '<p class="reward">必須獲勝才算破關。</p>' : ''}
+    <div class="row">${buttons}</div>
   </div></div>`;
 }
 
@@ -610,6 +686,7 @@ function doMove(handIndex: number, cell: number) {
   const texts = events.map((e) => eventText(e, before, next)).filter((t): t is string => !!t);
   logLines.push(...texts);
   infoText = texts.slice(1).join('；') || texts[0] || '';
+  if (state.finished && !settled) settle();
   renderGame();
   if (!state.finished && state.turn === AI) aiTurn();
 }
@@ -618,7 +695,7 @@ function aiTurn() {
   busy = true;
   renderGame();
   setTimeout(() => {
-    const move = chooseMove(state, difficulty);
+    const move = chooseMove(state, battleStage?.difficulty ?? difficulty);
     aiPreview = move.handIndex;
     renderGame();
     setTimeout(() => {
