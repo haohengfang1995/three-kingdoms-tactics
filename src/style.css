@@ -94,6 +94,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .lv-tag { margin-left: 4px; padding: 0 5px; border-radius: 3px; background: #3c3428; color: #ffe9a8; font-size: 0.7rem; font-weight: 800; }
 .mode-tabs { margin-bottom: 6px; }
 .profile-bar { margin: 4px 0 8px; font-size: 0.85rem; opacity: 0.9; }
+.dev-level { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dev-level small { opacity: 0.75; }
 #fill-jianu { margin-left: 8px; }
 .structure .seal { background: #6b6152; }
 .card.structure { filter: saturate(0.6); }

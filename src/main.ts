@@ -64,6 +64,8 @@ const DEV = import.meta.env.DEV;
 const store = new LocalProfileStore();
 let profile = store.load();
 let mode: Mode = DEV && localGet('mode') === 'dev' ? 'dev' : 'practice';
+/** 開發者模式的全體等級：雙方武將都用這個等級；個別武將可在詳情中另外指定（devLevels） */
+let devLevel = Math.min(5, Math.max(1, Number(localGet('devLevel')) || 1));
 let devLevels: Record<string, number> = loadJson('devLevels', {});
 
 // ───────── 選牌畫面 ─────────
@@ -81,7 +83,7 @@ function loadJson<T>(k: string, fallback: T): T {
 /** 這名武將在目前模式下的等級與突破調整 */
 function levelFor(id: string): number {
   if (CARD_MAP[id]?.npc) return 1;
-  return mode === 'dev' ? devLevels[id] ?? 1 : profile.collection[id]?.level ?? 1;
+  return mode === 'dev' ? devLevels[id] ?? devLevel : profile.collection[id]?.level ?? 1;
 }
 function tuneFor(id: string): Stats | undefined {
   return mode === 'practice' ? profile.collection[id]?.tune : undefined;
@@ -122,8 +124,9 @@ function loadDeck(): string[] {
   if (Array.isArray(d) && d.every((id) => id === JIANU || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
   return [];
 }
-/** 電腦的陣容隨機抽 8 名，不重複 */
-const randomDeck = () => [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => c.id);
+/** 電腦的陣容隨機抽 8 名，不重複；開發者模式下用全體等級 */
+const randomDeck = (): DeckEntry[] =>
+  [...CARDS].sort(() => Math.random() - 0.5).slice(0, DECK_SIZE).map((c) => (mode === 'dev' ? { id: c.id, level: devLevel } : c.id));
 
 type FactionFilter = Faction | 'all';
 let rosterOpen = chosen.length < DECK_SIZE;
@@ -289,7 +292,8 @@ function renderMenu() {
     : '';
   const info = mode === 'practice'
     ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}</p>`
-    : '<p class="profile-bar">開發者模式：可用全部武將，在武將詳情中設定對戰等級。</p>';
+    : `<div class="profile-bar dev-level">全體等級（雙方）：<span class="seg">${[1, 2, 3, 4, 5].map((l) => `<button data-devlv="${l}" class="${l === devLevel ? 'on' : ''}">Lv${l}</button>`).join('')}</span>
+        ${Object.keys(devLevels).length ? `<small>另有 ${Object.keys(devLevels).length} 名武將個別指定等級，點等級按鈕會清除</small>` : ''}</div>`;
 
   app.innerHTML = `
     <div class="menu">
@@ -347,6 +351,15 @@ function renderMenu() {
   app.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {
       switchMode(b.dataset.mode as Mode);
+      rerender();
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-devlv]').forEach((b) =>
+    b.addEventListener('click', () => {
+      devLevel = Number(b.dataset.devlv);
+      devLevels = {};
+      localSet('devLevel', String(devLevel));
+      localSet('devLevels', '{}');
       rerender();
     }),
   );

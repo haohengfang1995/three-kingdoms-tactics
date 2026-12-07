@@ -131,6 +131,21 @@ function catalogueSkills(id: string, level: number): LevelSkill[] {
 }
 
 /**
+ * 參考資料缺 Lv2～Lv5 技能的武將（原創補案，見 docs/character-skill-gaps.md）：
+ * 沿用 Lv1 的技能，必要時借用參考表中其他武將的同名技能。
+ */
+const inherit = (id: string) => catalogueSkills(id, 1);
+function borrow(from: string, level: number, skillId: string): LevelSkill {
+  const skill = catalogueSkills(from, level).find((k) => k.id === skillId);
+  if (!skill) throw new Error(`參考表中 ${from} Lv${level} 沒有技能 ${skillId}`);
+  return skill;
+}
+/** 蔡文姬 Lv4～Lv5：紅顏1 升為紅顏2（借用大喬 Lv5 的紅顏2） */
+const caiwenjiHigh = () => [...inherit('caiwenji').filter((k) => k.id !== '1411'), borrow('daqiao', 5, '1412')];
+/** 張任 Lv4～Lv5：飛矢加上箭矢（借用黃忠 Lv1 的箭矢） */
+const zhangrenHigh = () => [...inherit('zhangren'), borrow('huangzhong', 1, '1151')];
+
+/**
  * 參考點數與技能顯示取自 docs/allskills.md，同名採最低卡牌 ID。
  * 原本缺少的 30 個等級已補點數，配置明細見 docs/character-skill-gaps.md。
  * 有自訂技能時可直接填完整清單，或以 [...catalogueSkills(id, level), { name, desc }] 擴充。
@@ -508,10 +523,10 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [1, 1, 1, 1], skills: catalogueSkills('diaochan', 5) },
   ],
   huatuo: [
-    { stats: [3, 3, 4, 3], skills: [] },
-    { stats: [4, 3, 4, 3], skills: [] },
-    { stats: [4, 4, 4, 3], skills: [] },
-    { stats: [4, 4, 4, 4], skills: [] },
+    { stats: [3, 3, 4, 3], skills: inherit('huatuo') },
+    { stats: [4, 3, 4, 3], skills: inherit('huatuo') },
+    { stats: [4, 4, 4, 3], skills: inherit('huatuo') },
+    { stats: [4, 4, 4, 4], skills: inherit('huatuo') },
   ],
   dongzhuo: [
     { stats: [3, 7, 3, 7], skills: catalogueSkills('dongzhuo', 2) },
@@ -532,10 +547,10 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [8, 3, 8, 3], skills: catalogueSkills('zhangjiao', 5) },
   ],
   yuanshu: [
-    { stats: [5, 7, 5, 6], skills: [] },
-    { stats: [5, 7, 5, 7], skills: [] },
-    { stats: [6, 7, 5, 7], skills: [] },
-    { stats: [6, 8, 5, 7], skills: [] },
+    { stats: [5, 7, 5, 6], skills: inherit('yuanshu') },
+    { stats: [5, 7, 5, 7], skills: inherit('yuanshu') },
+    { stats: [6, 7, 5, 7], skills: inherit('yuanshu') },
+    { stats: [6, 8, 5, 7], skills: inherit('yuanshu') },
   ],
   gongsunzan: [
     { stats: [5, 6, 5, 4], skills: [] },
@@ -586,22 +601,22 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [3, 3, 3, 3], skills: catalogueSkills('zuoci', 5) },
   ],
   zhangren: [
-    { stats: [7, 8, 5, 5], skills: [] },
-    { stats: [8, 8, 5, 5], skills: [] },
-    { stats: [8, 8, 6, 5], skills: [] },
-    { stats: [8, 8, 6, 6], skills: [] },
+    { stats: [7, 8, 5, 5], skills: inherit('zhangren') },
+    { stats: [8, 8, 5, 5], skills: inherit('zhangren') },
+    { stats: [8, 8, 6, 5], skills: zhangrenHigh() },
+    { stats: [8, 8, 6, 6], skills: zhangrenHigh() },
   ],
   yuji: [
-    { stats: [3, 4, 3, 3], skills: [] },
-    { stats: [3, 4, 4, 3], skills: [] },
-    { stats: [3, 5, 4, 3], skills: [] },
-    { stats: [3, 5, 4, 4], skills: [] },
+    { stats: [3, 4, 3, 3], skills: inherit('yuji') },
+    { stats: [3, 4, 4, 3], skills: inherit('yuji') },
+    { stats: [3, 5, 4, 3], skills: inherit('yuji') },
+    { stats: [3, 5, 4, 4], skills: inherit('yuji') },
   ],
   caiwenji: [
-    { stats: [1, 2, 1, 2], skills: [] },
-    { stats: [2, 2, 2, 2], skills: [] },
-    { stats: [2, 3, 2, 3], skills: [] },
-    { stats: [3, 3, 3, 3], skills: [] },
+    { stats: [1, 2, 1, 2], skills: inherit('caiwenji') },
+    { stats: [2, 2, 2, 2], skills: inherit('caiwenji') },
+    { stats: [2, 3, 2, 3], skills: caiwenjiHigh() },
+    { stats: [3, 3, 3, 3], skills: caiwenjiHigh() },
   ],
 };
 

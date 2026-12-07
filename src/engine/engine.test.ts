@@ -590,8 +590,12 @@ describe('Lv2～Lv5 技能（6a）', () => {
   });
 
   it('集智：沒有技能的敵牌可被任意攻擊翻面', () => {
-    let s = lv(createGame(['huangyueying', 'diaochan', ...W.slice(1)], ['machao', ...W], 0), 0, 0, 4);
-    s = play(s, 0, 8);
+    // 黃月英 Lv4 也有善器（隨機空格放拒馬），挑一個拒馬不會擋到 0、1 號格的種子
+    let s = createGame([], [], 0);
+    for (let seed = 1; ; seed++) {
+      s = play(lv(createGame(['huangyueying', 'diaochan', ...W.slice(1)], ['machao', ...W], 0, seed), 0, 0, 4), 0, 8);
+      if (!s.board[0] && !s.board[1]) break;
+    }
     s = play(s, 0, 1); // 馬超（白板）
     s = play(s, 0, 0); // 貂蟬右 1 < 馬超左 8
     expect(owner(s, 1)).toBe(0);

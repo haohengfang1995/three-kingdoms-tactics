@@ -3,6 +3,19 @@ import type { GameState, Move, Player } from './types';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+/**
+ * 各難度的搜尋設定：maxDepth 為最多往後看幾步（剩 6 格以下時困難會算到終局），
+ * timeMs 為每一步的思考時間上限。逐步加深，時間到就用最後一層完整算完的結果，
+ * 所以高等級技能連鎖很多的局面也不會卡住。
+ */
+const SEARCH: Record<Difficulty, { maxDepth: (empty: number) => number; timeMs: number }> = {
+  easy: { maxDepth: () => 1, timeMs: 300 },
+  normal: { maxDepth: () => 2, timeMs: 1000 },
+  hard: { maxDepth: (empty) => (empty <= 6 ? empty : 3), timeMs: 2000 },
+};
+
+class Timeout extends Error {}
+
 function evaluate(s: GameState, me: Player): number {
   let v = (score(s, me) - score(s, other(me))) * 100;
   // 次要考量：場上己方卡的總點數越高越不容易被翻
@@ -15,12 +28,13 @@ function evaluate(s: GameState, me: Player): number {
   return v;
 }
 
-function search(s: GameState, depth: number, alpha: number, beta: number, me: Player): number {
+function search(s: GameState, depth: number, alpha: number, beta: number, me: Player, deadline: number): number {
+  if (performance.now() > deadline) throw new Timeout();
   if (s.finished || depth === 0) return evaluate(s, me);
   const maximizing = s.turn === me;
   let best = maximizing ? -Infinity : Infinity;
   for (const m of legalMoves(s)) {
-    const v = search(applyMove(s, m).state, depth - 1, alpha, beta, me);
+    const v = search(applyMove(s, m).state, depth - 1, alpha, beta, me, deadline);
     if (maximizing) {
       best = Math.max(best, v);
       alpha = Math.max(alpha, v);
@@ -35,17 +49,26 @@ function search(s: GameState, depth: number, alpha: number, beta: number, me: Pl
 
 export function chooseMove(s: GameState, difficulty: Difficulty): Move {
   const me = s.turn;
-  const moves = legalMoves(s);
+  const { maxDepth, timeMs } = SEARCH[difficulty];
+  const deadline = performance.now() + timeMs;
   const empty = s.board.filter((c) => !c).length;
+  // 每個候選步先算一次結果；小亂數打破平手
+  const roots = legalMoves(s).map((m) => ({ m, next: applyMove(s, m).state, v: 0, jitter: Math.random() }));
 
-  let depth = 1;
-  if (difficulty === 'normal') depth = 2;
-  if (difficulty === 'hard') depth = empty <= 6 ? empty : 3;
-
-  const scored = moves.map((m) => ({
-    m,
-    v: search(applyMove(s, m).state, depth - 1, -Infinity, Infinity, me) + Math.random(), // 小亂數打破平手
-  }));
+  let scored = roots.map((r) => ({ m: r.m, v: r.jitter }));
+  for (let depth = 1; depth <= maxDepth(empty); depth++) {
+    try {
+      // 第一層一定算完，避免在很慢的局面退化成亂下
+      const limit = depth === 1 ? Infinity : deadline;
+      for (const r of roots) r.v = search(r.next, depth - 1, -Infinity, Infinity, me, limit) + r.jitter;
+    } catch (e) {
+      if (e instanceof Timeout) break; // 這一層沒算完，沿用上一層
+      throw e;
+    }
+    scored = roots.map((r) => ({ m: r.m, v: r.v }));
+    // 下一層先算這一層最好的步，讓剪枝更有效
+    roots.sort((a, b) => b.v - a.v);
+  }
   scored.sort((a, b) => b.v - a.v);
 
   if (difficulty === 'easy' && Math.random() < 0.4) {

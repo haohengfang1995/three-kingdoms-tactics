@@ -38,7 +38,7 @@
 - `src/engine/engine.ts`：純 TypeScript 對戰規則，負責結算流程、翻牌與計分。
 - `src/engine/skills.ts`：以參考技能 ID 註冊的技能效果。
 - `src/engine/board.ts`：棋盤幾何（相鄰、方向）。
-- `src/engine/ai.ts`：Alpha-Beta 搜尋。簡單＝看 1 步加上隨機，普通＝看 2 步，困難＝看 3 步，剩 6 格以下時直接算到終局。
+- `src/engine/ai.ts`：Alpha-Beta 搜尋，逐步加深並限制思考時間。簡單＝看 1 步加上隨機，普通＝最多看 2 步、1 秒，困難＝最多看 3 步（剩 6 格以下時嘗試算到終局）、2 秒。時間到就採用最後一層完整算完的結果，第一層一定會算完。
 - `src/main.ts` 與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。牌組及 AI 難度使用瀏覽器本機儲存。
 
 ## 後續規劃
