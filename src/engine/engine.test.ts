@@ -1258,3 +1258,19 @@ describe('回合開始的時機', () => {
     expect(new Set(uids).size).toBe(uids.length);
   });
 });
+
+describe('送回手牌', () => {
+  it('送回手牌也算離場：觸發寡恩', () => {
+    const s = createGame(['caopi', 'zhaoyun', 'zhenji', 'zhaoyun', 'zhaoyun'], ['zhaoyun', ...W], 0);
+    s.hands[0][0].level = 3; // 曹丕 Lv3 起有【寡恩】
+    s.piles[0] = [makeCard('guanyu', 0)];
+    let t = applyMove(s, { handIndex: 0, cell: 0 }).state; // 曹丕
+    t = applyMove(t, { handIndex: 0, cell: 8 }).state;
+    t = applyMove(t, { handIndex: 0, cell: 2 }).state; // 趙雲
+    t = applyMove(t, { handIndex: 0, cell: 6 }).state;
+    const { state, events } = applyMove(t, { handIndex: 0, cell: 4 }); // 甄姬【洛水】收回趙雲
+    expect(state.board[2]).toBeNull();
+    expect(events.some((e) => e.type === 'skill' && e.text.includes('寡恩'))).toBe(true);
+    expect(state.hands[0].map((c) => c.defId)).toContain('guanyu');
+  });
+});

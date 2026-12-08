@@ -501,10 +501,16 @@ class Resolver implements SkillContext {
     return skip || now < 0 ? [] : this.attack(now, { entering: true });
   }
 
+  /**
+   * 把場上的牌送回手牌。也算離場：解除它給的狀態、觸發「有單位離場」的技能（離場時仍以場上的持有者判斷）。
+   * 送回的牌不受手牌上限限制，手牌可以暫時超過 5 張。
+   */
   returnToHand(cell: number, player: Player) {
     const card = this.s.board[cell];
     if (!card) return;
     this.s.board[cell] = null;
+    this.dropSourced(card.uid);
+    for (let i = 0; i < 9; i++) this.each(i, (h) => h.onAnyLeave?.(this, i, card));
     resetCard(card);
     card.owner = player;
     this.s.hands[player].push(card);
