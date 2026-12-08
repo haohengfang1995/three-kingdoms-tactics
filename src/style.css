@@ -302,3 +302,17 @@ button:disabled { opacity: 0.4; cursor: default; }
 .lv-table tbody tr.on { background: rgba(214, 178, 94, 0.18); }
 .battle-note { margin: 0; font-size: 0.72rem; opacity: 0.6; text-align: center; }
 .detail-pick { width: 100%; }
+
+/* 養成：升級與突破 */
+.growth { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(214, 178, 94, 0.3); }
+.growth h4 { margin: 0; font-size: 0.95rem; color: var(--gold); }
+.growth h4 small { margin-left: 6px; font-weight: 400; color: inherit; opacity: 0.75; }
+.growth-msg { margin: 0; font-size: 0.82rem; text-align: center; color: var(--gold); }
+.tune-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tune-side { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); font-variant-numeric: tabular-nums; }
+.tune-side b { font-size: 1.2rem; }
+.tune-side i { font-style: normal; font-size: 0.72rem; }
+.tune-side i.up { color: #9cf29a; }
+.tune-side i.down { color: #ff9a8a; }
+.tune-side small { font-size: 0.68rem; opacity: 0.6; }
+.tune-label { font-size: 0.72rem; opacity: 0.7; }

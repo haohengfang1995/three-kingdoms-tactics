@@ -8,6 +8,7 @@ import type { CardDef, CardInstance, DeckEntry, Faction, FlipCompare, GameEvent,
 import { BONUS_MIN, BONUS_TEXT, bonusTitle, DRAW_FALLBACK_TEXT, factionBonus } from './engine/factions';
 import { activeDeck, deckEntries, deckProblem, fillWithSoldiers, LocalProfileStore } from './profile/profile';
 import { CARD_ART, PORTRAITS } from './ui/portraits';
+import { applyBreakthrough, BREAKTHROUGH_COST, breakthroughProblem, buyBreakthrough, canClaimDaily, claimDaily, DAILY_GOLD, TUNE_RANGE, tuneInfo, upgradeCard, upgradeCost } from './profile/economy';
 import { CHAPTERS, clearStage, deckLabel, entryOf, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 
@@ -203,6 +204,8 @@ function rosterRow(def: CardDef): string {
 // ───────── 武將詳情（等級瀏覽） ─────────
 let detailId: string | null = null;
 let detailLevel = 1;
+/** 詳情中升級／突破的結果訊息 */
+let detailMsg = '';
 
 const sum = (xs: readonly number[]) => xs.reduce((x, y) => x + y, 0);
 const fmt = (v: number) => (v === 10 ? 'A' : String(v));
@@ -274,9 +277,46 @@ function detailHtml(id: string): string {
         <tbody>${table}</tbody>
       </table></div>
       <p class="battle-note">${mode === 'dev' ? `開發者模式：對戰使用 Lv${levelFor(id)}。` : `你的${def.name}目前是 Lv${levelFor(id)}，對戰使用這個等級。`}</p>
+      ${growthHtml(id)}
       ${mode === 'dev' ? `<button class="ghost detail-pick" id="detail-setlv" ${levelFor(id) === lv ? 'disabled' : ''}>對戰改用 Lv${lv}</button>` : ''}
       <button class="primary detail-pick" id="detail-pick" data-id="${id}" ${full ? 'disabled' : ''}>${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}</button>
     </div>
+  </div>`;
+}
+
+/** 詳情下方的養成區：升級，Lv5 時改為突破。開發者模式與沒有擁有的武將不顯示 */
+function growthHtml(id: string): string {
+  const owned = profile.collection[id];
+  if (mode === 'dev' || !owned) return '';
+  const msg = detailMsg ? `<p class="growth-msg">${esc(detailMsg)}</p>` : '';
+  const info = tuneInfo(profile, id);
+  if (!info) {
+    const cost = upgradeCost(profile, id);
+    if (cost === null) return '';
+    const lack = profile.gold < cost;
+    return `<div class="growth">
+      ${msg}
+      <button class="primary detail-pick" id="upgrade" ${lack ? 'disabled' : ''}>升級到 Lv${owned.level + 1}（${cost} 金幣）</button>
+      <p class="battle-note">持有金幣 ${profile.gold}${lack ? `，還差 ${cost - profile.gold}` : ''}</p>
+    </div>`;
+  }
+  const n = profile.inventory.breakthrough;
+  const sides = info.current.map((v, i) => {
+    const problem = breakthroughProblem(profile, id, i);
+    const d = v - info.base[i];
+    const delta = d > 0 ? `<i class="up">+${d}</i>` : d < 0 ? `<i class="down">${d}</i>` : '';
+    return `<div class="tune-side">
+      <span class="tune-label">${SIDE_LABEL[i]}</span><b>${fmt(v)}</b>${delta}
+      <small>${fmt(info.min[i])}～${fmt(info.max[i])}</small>
+      <button class="ghost small" data-tune="${i}" ${problem ? `disabled title="${problem}"` : ''}>＋1</button>
+    </div>`;
+  }).join('');
+  return `<div class="growth">
+    <h4>突破 <small>持有道具 ${n} 個 · 金幣 ${profile.gold}</small></h4>
+    <p class="battle-note">選一邊加 1，其他三邊中還沒到下限的隨機一邊扣 1，四邊總和不變。每邊可調整到 Lv5 基礎值 ±${TUNE_RANGE}（限 1～10）。</p>
+    <div class="tune-grid">${sides}</div>
+    ${msg}
+    <button class="ghost detail-pick" id="buy-bt" ${profile.gold < BREAKTHROUGH_COST ? 'disabled' : ''}>購買突破道具（${BREAKTHROUGH_COST} 金幣）</button>
   </div>`;
 }
 
@@ -364,7 +404,7 @@ function renderMenu() {
   const modeTabs = `<div class="seg mode-tabs">${(DEV ? ['stage', 'practice', 'dev'] as Mode[] : ['stage', 'practice'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${MODE_LABEL[m]}</button>`).join('')}</div>`;
   const stage = STAGE_MAP[stageId];
   const info = mode !== 'dev'
-    ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}</p>`
+    ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}${canClaimDaily(profile) ? ` <button class="ghost small" id="daily">領取每日金幣 +${DAILY_GOLD}</button>` : ''}</p>`
     : `<div class="profile-bar dev-level">全體等級（雙方）：<span class="seg">${[1, 2, 3, 4, 5].map((l) => `<button data-devlv="${l}" class="${l === devLevel ? 'on' : ''}">Lv${l}</button>`).join('')}</span>
         ${Object.keys(devLevels).length ? `<small>另有 ${Object.keys(devLevels).length} 名武將個別指定等級，點等級按鈕會清除</small>` : ''}</div>`;
 
@@ -419,6 +459,7 @@ function renderMenu() {
     b.addEventListener('click', () => {
       detailId = b.dataset.open!;
       detailLevel = levelFor(detailId);
+      detailMsg = '';
       rerender();
     }),
   );
@@ -437,6 +478,11 @@ function renderMenu() {
       rerender();
     }),
   );
+  app.querySelector('#daily')?.addEventListener('click', () => {
+    claimDaily(profile);
+    store.save(profile);
+    rerender();
+  });
   app.querySelector('#fill-soldier')?.addEventListener('click', () => {
     chosen = fillWithSoldiers(chosen);
     saveDeck();
@@ -498,6 +544,33 @@ function bindDetail(rerender: () => void) {
     toggleChosen(detailId!);
     rerender();
   });
+  app.querySelector('#upgrade')?.addEventListener('click', () => {
+    const r = upgradeCard(profile, detailId!);
+    if ('error' in r) detailMsg = r.error;
+    else {
+      detailLevel = levelFor(detailId!);
+      detailMsg = `升級到 Lv${detailLevel}，花費 ${r.cost} 金幣`;
+      store.save(profile);
+    }
+    rerender();
+  });
+  app.querySelector('#buy-bt')?.addEventListener('click', () => {
+    detailMsg = buyBreakthrough(profile) ? `買了 1 個突破道具，剩下 ${profile.gold} 金幣` : '金幣不足';
+    store.save(profile);
+    rerender();
+  });
+  app.querySelectorAll<HTMLButtonElement>('[data-tune]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const side = Number(b.dataset.tune);
+      const r = applyBreakthrough(profile, detailId!, side);
+      if ('error' in r) detailMsg = r.error;
+      else {
+        detailMsg = `${SIDE_LABEL[side]} +1，${SIDE_LABEL[r.lowered]} −1`;
+        store.save(profile);
+      }
+      rerender();
+    }),
+  );
   // 手機左右滑動切換等級
   const body = app.querySelector<HTMLElement>('#detail-body')!;
   let x0: number | null = null;
