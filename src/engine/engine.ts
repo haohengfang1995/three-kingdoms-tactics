@@ -784,7 +784,13 @@ class Resolver implements SkillContext {
     // 戰後：仍是自己的牌才發動
     if (this.s.board[cell]?.owner === attacker) {
       const hit = attacks.map((a) => a.target);
-      for (const h of mine) h.afterAttack?.(this, cell, flipped, sides, entering, hit);
+      const me = this.s.board[cell];
+      // 和 each() 一樣：前一個戰後技能讓這張牌移動、離場或換邊（例如武聖後退）之後，其餘的就不再發動。
+      // 原格重新登場（雁鶴）時牌仍在原位，這裡不會中斷
+      for (const h of mine) {
+        if (this.s.board[cell] !== me || me.owner !== attacker) break;
+        h.afterAttack?.(this, cell, flipped, sides, entering, hit);
+      }
     }
     // 協同：相鄰友軍翻轉其他牌之後；協戰：任一友軍翻轉其他牌之後
     if (flipped.length) {

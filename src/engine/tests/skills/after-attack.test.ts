@@ -54,6 +54,18 @@ describe('戰後', () => {
     expect(at(s, 2)).toBe('diaochan');
   });
 
+  it('戰後技能讓自己移走後，之後的戰後技能不再發動', () => {
+    // 關羽另外取得收刃；武聖推不動角落的貂蟬，改由自己後退一格，收刃不該再對原本的格子發動
+    let s = lv(createGame(['guanyu', ...W], ['diaochan', ...W], 1), 0, 0, 4);
+    s.hands[0][0].marks['gain:1332'] = 1;
+    s = play(s, 0, 0); // 貂蟬
+    s = play(s, 0, 3); // 關羽上 9 翻貂蟬
+    expect(owner(s, 0)).toBe(0);
+    expect(s.board[3]).toBeNull();
+    expect(at(s, 6)).toBe('guanyu');
+    expect(s.board[6]!.mods).toEqual([0, 0, 0, 0]);
+  });
+
   it('橫槊：登場翻牌後相鄰魏將最弱邊 +1', () => {
     let s = lv(createGame(['xiahoudun', 'caocao', ...W.slice(1)], ['diaochan', ...W], 0), 0, 1, 5);
     s = play(s, 0, 3);
