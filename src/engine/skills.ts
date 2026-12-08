@@ -32,7 +32,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const side = sideToward(entered, cell);
       if (t.owner === me.owner || side === null) return;
       ctx.adjust(t, -1, [side]);
-      ctx.say(me, 'tiejili', `${CARD_MAP[t.defId].name} 朝向它的一邊 -1`);
+      ctx.say(me, 'tiejili', `${CARD_MAP[t.defId].name} 朝向它的一邊 −1`);
     },
   },
 
@@ -412,7 +412,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     onTurnStart(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       ctx.adjust(me, -1);
-      ctx.say(me, '1061', '回合開始，四邊各 -1');
+      ctx.say(me, '1061', '回合開始，四邊各 −1');
     },
   },
 
@@ -464,13 +464,13 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const n = ctx.s.board.filter((c, i) => c && i !== cell && c.owner === me.owner).length;
       if (!n) return;
       ctx.adjust(me, -n);
-      ctx.say(me, '1104', `場上有 ${n} 名友軍，四邊各 -${n}`);
+      ctx.say(me, '1104', `場上有 ${n} 名友軍，四邊各 −${n}`);
     },
     onOtherEnter(ctx, cell, entered) {
       const me = cardAt(ctx, cell)!;
       if (cardAt(ctx, entered)!.owner !== me.owner) return;
       ctx.adjust(me, -1);
-      ctx.say(me, '1104', '友軍登場，四邊各 -1');
+      ctx.say(me, '1104', '友軍登場，四邊各 −1');
     },
   },
 

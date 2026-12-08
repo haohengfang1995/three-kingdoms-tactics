@@ -167,6 +167,9 @@ export function once(card: CardInstance, key: string): boolean {
   card.marks[key] = 1;
   return true;
 }
+/** 戰報用的帶號數字：+2、−1（減號用全形 −，和技能說明一致） */
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
 /** 每回合一次；回傳 true 表示本回合還沒用過 */
 export function oncePerTurn(ctx: SkillContext, card: CardInstance, key: string): boolean {
   const mark = ctx.s.turnNo + 1;
@@ -210,7 +213,7 @@ export function yeyan(id: string, n: number): SkillHandler {
       for (const f of ownersAround(ctx, cell, other(me.owner))) {
         if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
       }
-      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，四邊各 -${n}`);
+      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，四邊各 −${n}`);
     },
   };
 }

@@ -330,7 +330,7 @@ function growthHtml(id: string): string {
   const sides = info.current.map((v, i) => {
     const problem = breakthroughProblem(profile, id, i);
     const d = v - info.base[i];
-    const delta = d > 0 ? `<i class="up">+${d}</i>` : d < 0 ? `<i class="down">${d}</i>` : '';
+    const delta = d > 0 ? `<i class="up">+${d}</i>` : d < 0 ? `<i class="down">−${-d}</i>` : '';
     return `<div class="tune-side">
       <span class="tune-label">${SIDE_LABEL[i]}</span><b>${fmt(v)}</b>${delta}
       <small>${fmt(info.min[i])}～${fmt(info.max[i])}</small>

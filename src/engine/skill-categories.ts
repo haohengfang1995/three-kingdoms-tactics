@@ -7,8 +7,8 @@ import { SKILLS } from './skills';
  * 分類看的是發動時機，不是效果：例如據守是登場時取得抵抗翻面的狀態，歸在「登場」。
  */
 export type SkillCategory =
-  | '登場' | '攻擊' | '戰後' | '防守' | '被翻轉' | '回合開始' | '回合結束'
-  | '他牌登場' | '他牌被翻轉' | '離場' | '移動' | '抽牌' | '常駐';
+  | '登場' | '進攻' | '戰後' | '防守' | '被翻面' | '回合開始' | '回合結束'
+  | '他牌登場' | '他牌被翻面' | '離場' | '移動' | '抽牌' | '常駐';
 
 export interface CategoryInfo {
   name: SkillCategory;
@@ -21,14 +21,14 @@ export interface CategoryInfo {
 /** 分類與顯示順序 */
 export const SKILL_CATEGORIES: CategoryInfo[] = [
   { name: '登場', desc: '自己放上棋盤時發動。', hooks: ['onEnter'] },
-  { name: '攻擊', desc: '自己比點時，改變比較的方式、點數或進攻範圍。', hooks: ['modifyAttack', 'reach', 'lowerWins', 'skilllessFall', 'pickOne', 'removeAttacked'] },
+  { name: '進攻', desc: '自己比點時，改變比較的方式、點數或進攻範圍。', hooks: ['modifyAttack', 'reach', 'lowerWins', 'skilllessFall', 'pickOne', 'removeAttacked'] },
   { name: '戰後', desc: '自己比點結束後，依翻面的結果發動。', hooks: ['afterAttack'] },
   { name: '防守', desc: '自己被進攻、快被翻面，或技能被封鎖時發動。', hooks: ['modifyDefense', 'beforeFlipped', 'interceptAttack', 'losesTo', 'alwaysFlipped', 'removeInsteadOfFlip', 'onAttacked', 'onSilenced'] },
-  { name: '被翻轉', desc: '自己被翻面之後發動。', hooks: ['onFlipped'] },
+  { name: '被翻面', desc: '自己被翻面之後發動。', hooks: ['onFlipped'] },
   { name: '回合開始', desc: '己方或對手的回合開始時發動。', hooks: ['onTurnStart', 'onOpponentTurnStart'] },
   { name: '回合結束', desc: '己方或對手的回合結束時發動，也包含對局結束時。', hooks: ['onTurnEnd', 'onOpponentTurnEnd', 'onGameEnd'] },
   { name: '他牌登場', desc: '其他牌放上棋盤時發動。', hooks: ['onOtherEnter', 'onNonHandEnter'] },
-  { name: '他牌被翻轉', desc: '隊友或其他牌被翻面時發動。', hooks: ['onAllyFlipped', 'onAnyFlipped', 'onAllyFlips', 'onFriendlyFlips'] },
+  { name: '他牌被翻面', desc: '隊友或其他牌被翻面時發動。', hooks: ['onAllyFlipped', 'onAnyFlipped', 'onAllyFlips', 'onFriendlyFlips'] },
   { name: '離場', desc: '有牌離開棋盤時發動。', hooks: ['onAnyLeave'] },
   { name: '移動', desc: '有牌在棋盤上移動時發動。', hooks: ['onMoved', 'onUnitMoved'] },
   { name: '抽牌', desc: '有人從牌庫抽牌時發動。', hooks: ['onCardsDrawn'] },

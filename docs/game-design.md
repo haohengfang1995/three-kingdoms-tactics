@@ -54,7 +54,7 @@
 - 參考技能：[skill-text.ts](../src/engine/skill-text.ts) 以技能 ID 提供說明，取代參考技能表的原文。[allskills.md](allskills.md) 保留參考作品的原文當研究紀錄，不修改。
 - 原創補案：說明直接寫在 [level-skill-supplements.ts](../src/engine/level-skill-supplements.ts)。
 
-2026-12-08 逐一對照程式重寫全部技能說明，並統一用詞：登場（不用入場、進場）、回合開始與回合結束、相鄰（不用身邊、身旁、周圍）、隔一格、進攻（不用攻擊、出擊）、翻面與倒戈、友軍與敵軍、技能失效；點數變化一律寫明「四邊各 ±N」或哪一邊。完整用詞規則寫在 `skill-text.ts` 開頭，測試會檢查說明齊全且不再出現舊說法。戰報（技能、陣營加成、翻面與保護的紀錄）也使用同一套用詞，另有測試掃描引擎原始碼中的字串。名詞與共通規則（翻面清除狀態、保護只擋進攻造成的翻面、他牌登場只算從手牌打出）放在遊戲說明的「狀態圖示」分頁。
+2026-12-08 逐一對照程式重寫全部技能說明，並統一用詞：登場（不用入場、進場）、回合開始與回合結束、相鄰（不用身邊、身旁、周圍）、隔一格、進攻（不用攻擊、出擊）、翻面與倒戈、友軍與敵軍、技能失效；點數變化一律寫明「四邊各 ±N」或哪一邊，減號一律用全形 −。技能分類也跟著改名為「進攻」「被翻面」「他牌被翻面」。完整用詞規則寫在 `skill-text.ts` 開頭，測試會檢查說明齊全且不再出現舊說法。戰報（技能、陣營加成、翻面與保護的紀錄）也使用同一套用詞，另有測試掃描引擎原始碼中的字串。名詞與共通規則（翻面清除狀態、保護只擋進攻造成的翻面、他牌登場只算從手牌打出）放在遊戲說明的「狀態圖示」分頁。
 
 重寫時發現 4 個技能的原文和實際效果不同，依維護者決定保留效果、改寫說明：安營與陳營的保護持續到己方下回合開始（原文為「進場那一回合」）；英烈與忠烈只削弱進攻它的那張牌（原文為「敵軍」）；盟主在場上任一友軍被翻走或離場時扣回（原文未說明範圍）；戰嚎只計算己方回合中的翻面。
 
@@ -65,14 +65,14 @@
 | 分類 | 什麼時候發動 | 引擎時機 |
 | --- | --- | --- |
 | 登場 | 自己放上棋盤時 | `onEnter` |
-| 攻擊 | 自己比點時，改變比較方式、點數或攻擊範圍 | `modifyAttack`、`reach`、`lowerWins`、`skilllessFall`、`pickOne`、`removeAttacked` |
+| 進攻 | 自己比點時，改變比較方式、點數或進攻範圍 | `modifyAttack`、`reach`、`lowerWins`、`skilllessFall`、`pickOne`、`removeAttacked` |
 | 戰後 | 自己比點結束後 | `afterAttack` |
 | 防守 | 自己被攻擊、快被翻面，或技能被封鎖時 | `modifyDefense`、`beforeFlipped`、`interceptAttack`、`losesTo`、`alwaysFlipped`、`removeInsteadOfFlip`、`onAttacked`、`onSilenced` |
-| 被翻轉 | 自己被翻面之後 | `onFlipped` |
+| 被翻面 | 自己被翻面之後 | `onFlipped` |
 | 回合開始 | 己方或對手的回合開始時 | `onTurnStart`、`onOpponentTurnStart` |
 | 回合結束 | 己方或對手的回合結束時，含對局結束 | `onTurnEnd`、`onOpponentTurnEnd`、`onGameEnd` |
 | 他牌登場 | 其他牌放上棋盤時 | `onOtherEnter`、`onNonHandEnter` |
-| 他牌被翻轉 | 隊友或其他牌被翻面時 | `onAllyFlipped`、`onAnyFlipped`、`onAllyFlips`、`onFriendlyFlips` |
+| 他牌被翻面 | 隊友或其他牌被翻面時 | `onAllyFlipped`、`onAnyFlipped`、`onAllyFlips`、`onFriendlyFlips` |
 | 離場 | 有牌離開棋盤時 | `onAnyLeave` |
 | 移動 | 有牌在棋盤上移動時 | `onMoved`、`onUnitMoved` |
 | 抽牌 | 有人從牌庫抽牌時 | `onCardsDrawn` |
