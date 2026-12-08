@@ -258,11 +258,11 @@ describe('狀態與技能失效', () => {
   it('業炎1：相鄰敵軍扣 1 點，持有者回合開始回復', () => {
     let s = createGame(['zhouyu', ...W], ['zhaoyun', ...W], 1);
     s = play(s, 0, 1);
-    s = play(s, 0, 0);
-    expect(boardStat(s, 1, 3)).toBe(5);
-    expect(owner(s, 1)).toBe(1); // 周瑜右 5 不大於 5
-    s = play(s, 0, 8);
-    expect(boardStat(s, 1, 3)).toBe(6);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(events.some((e) => e.type === 'skill' && e.text.includes('業炎'))).toBe(true);
+    expect(owner(state, 1)).toBe(1); // 周瑜右 5 不大於 5
+    // 回合開始在上一手結束時就處理：對手的回合一開始業炎就回復
+    expect(boardStat(state, 1, 3)).toBe(6);
   });
 
   it('締約：對手下一張牌放在身旁就不能攻擊', () => {
@@ -283,9 +283,10 @@ describe('狀態與技能失效', () => {
   it('紅顏1：抵抗 1 次翻面', () => {
     let s = createGame(['caiwenji', ...W], ['zhaoyun', ...W], 0);
     s = play(s, 0, 4);
-    s = play(s, 0, 1);
-    expect(owner(s, 4)).toBe(0);
-    expect(hasStatus(s.board[4]!, 'hongyan')).toBe(false);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 1 });
+    expect(events.some((e) => e.type === 'blocked' && e.cell === 4 && e.reason === '紅顏')).toBe(true);
+    // 擋下後輪到蔡文姬方的回合，【離殤】讓她離場
+    expect(state.board[4]).toBeNull();
   });
 });
 
@@ -414,9 +415,11 @@ describe('亂數、離場與分身', () => {
 
   it('看破：對手回合開始時封住一張手牌的技能', () => {
     let s = createGame(['xushu', ...W], ['guojia', 'guojia', 'guojia', 'guojia', 'guojia'], 0);
-    s = play(s, 0, 0);
-    const { state, events } = applyMove(s, { handIndex: 0, cell: 8 });
+    // 徐庶上場後輪到對手，回合一開始就封住一張手牌，對手選牌前看得到
+    const { state: s1, events } = applyMove(s, { handIndex: 0, cell: 0 });
     expect(events.some((e) => e.type === 'skill' && e.text.includes('看破'))).toBe(true);
+    expect(s1.hands[1].filter((c) => c.statuses.some((st) => st.kind === 'silence'))).toHaveLength(1);
+    const state = play(s1, 0, 8);
     expect([...state.hands[1], state.board[8]!].every((c) => c.statuses.length === 0)).toBe(true);
   });
 
@@ -625,9 +628,11 @@ describe('Lv2～Lv5 技能（6a）', () => {
   it('江表1：己方開回合時隨機讓一名敵人浸水到回合結束', () => {
     let s = lv(createGame(['sunquan', ...W], ['zhaoyun', ...W], 0), 0, 0, 3);
     s = play(s, 0, 0);
-    s = play(s, 0, 8);
-    const { state, events } = applyMove(s, { handIndex: 0, cell: 4 });
+    // 對手出完牌後輪到孫權方，回合一開始就讓趙雲浸水
+    const { state: s1, events } = applyMove(s, { handIndex: 0, cell: 8 });
     expect(events.some((e) => e.type === 'skill' && e.text.includes('江表1'))).toBe(true);
+    expect(hasStatus(s1.board[8]!, 'jinshui')).toBe(true);
+    const state = play(s1, 0, 4);
     expect(hasStatus(state.board[8]!, 'jinshui')).toBe(false);
   });
 
@@ -1234,5 +1239,22 @@ describe('戰報：翻轉記錄實際比點內容', () => {
     const f = flipOf(applyMove(s, { handIndex: 0, cell: 1 }).events); // 陸遜下 6 < 8
     expect(f).toMatchObject({ cmp: { rule: 'lower', atk: 6, def: 8 } });
     expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toContain('謙遜');
+  });
+});
+
+describe('回合開始的時機', () => {
+  it('智遲在對手選牌前就棄牌，出牌時不會拿錯手牌', () => {
+    const s = createGame(['chengong', ...W], ['guanyu', 'zhangfei', 'machao', 'huangzhong', 'weiyan'], 0);
+    s.hands[0][0].level = 4;
+    for (const c of [1, 2, 3, 4, 5]) s.board[c] = { ...makeCard('soldier', 0), uid: 900 + c, placedAt: 0 };
+    const { state: s1, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(events.some((e) => e.type === 'discard' && e.player === 1)).toBe(true);
+    expect(s1.hands[1]).toHaveLength(4);
+    // 對手看到的就是棄牌後的手牌，選第一張就打出第一張
+    const pickedUid = s1.hands[1][0].uid;
+    const s2 = applyMove(s1, { handIndex: 0, cell: 8 }).state;
+    expect(s2.board[8]!.uid).toBe(pickedUid);
+    const uids = [...s2.board, ...s2.hands[0], ...s2.hands[1]].filter(Boolean).map((c) => c!.uid);
+    expect(new Set(uids).size).toBe(uids.length);
   });
 });

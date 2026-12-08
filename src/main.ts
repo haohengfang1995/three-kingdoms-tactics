@@ -603,8 +603,17 @@ let aiPreview: number | null = null;
 let battleStage: Stage | null = null;
 /** 這局的結算結果；關卡局結束時寫入，避免重複結算 */
 let settled: { win: boolean; reward?: ClearResult } | null = null;
+/** 目前對局的編號：開新局或離開對戰時遞增，讓還在等待的電腦回合作廢 */
+let gameId = 0;
+
+function leaveGame() {
+  gameId++;
+  busy = false;
+  renderMenu();
+}
 
 function startGame() {
+  gameId++;
   const first = (Math.random() < 0.5 ? 0 : 1) as Player;
   battleStage = mode === 'stage' ? STAGE_MAP[stageId] : null;
   settled = null;
@@ -698,7 +707,7 @@ function renderGame() {
 
   const logEl = app.querySelector('#battle-log');
   if (logEl) logEl.scrollTop = logEl.scrollHeight;
-  app.querySelector('#back')!.addEventListener('click', renderMenu);
+  app.querySelector('#back')!.addEventListener('click', leaveGame);
   app.querySelectorAll<HTMLButtonElement>('.slot').forEach((b) =>
     b.addEventListener('click', () => {
       const i = Number(b.dataset.hand);
@@ -735,7 +744,7 @@ function renderGame() {
     startGame();
   });
   app.querySelector('#next-stage')?.addEventListener('click', startGame);
-  app.querySelector('#menu')?.addEventListener('click', renderMenu);
+  app.querySelector('#menu')?.addEventListener('click', leaveGame);
 }
 
 function clearAnim() {
@@ -866,13 +875,16 @@ function doMove(handIndex: number, cell: number) {
 }
 
 function aiTurn() {
+  const id = gameId;
   busy = true;
   renderGame();
   setTimeout(() => {
+    if (id !== gameId) return;
     const move = chooseMove(state, battleStage?.difficulty ?? difficulty);
     aiPreview = move.handIndex;
     renderGame();
     setTimeout(() => {
+      if (id !== gameId) return;
       busy = false;
       doMove(move.handIndex, move.cell);
     }, 450);

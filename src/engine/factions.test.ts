@@ -109,19 +109,20 @@ describe('陣營加成：終盤（8 張同陣營）', () => {
     fill(s, [0, 1, 2, 3, 4], 1);
     [s] = step(s, 0, 8); // 還剩 4 格：不發動
     expect(s.effects[0].bonusUsed).toBe(false);
-    [s] = step(s, 0, 7);
     let says: string[];
-    [s, says] = step(s, 0, 6); // 剩 2 格：郭嘉 +1
+    [s, says] = step(s, 0, 7); // 剩 2 格：輪到己方回合開始，郭嘉 +1
     expect(says.some((t) => t.includes('【魏陣營・終盤】'))).toBe(true);
+    [s] = step(s, 0, 6);
     expect(sum(s, 6)).toBe(8 + 4);
   });
 
   it('蜀：終盤時場上的牌比對手少就抽 1 張', () => {
     let s = setup(SHU8, NONE, ['liushan', 'zhaoyun'], [S]);
     s.piles[0] = [makeCard('guanyu', 0)];
-    fill(s, [0, 1, 2, 3, 4, 5], 1);
+    fill(s, [0, 1, 2, 3, 4], 1);
+    s = step(s, 0, 8)[0];
     let says: string[];
-    [s, says] = step(s, 0, 8);
+    [s, says] = step(s, 0, 7); // 剩 2 格，己方場上 1 張比對手少
     expect(says.some((t) => t.includes('【蜀陣營・終盤】'))).toBe(true);
     expect(s.hands[0].map((c) => c.defId)).toContain('guanyu');
   });
@@ -136,9 +137,8 @@ describe('陣營加成：終盤（8 張同陣營）', () => {
     let s = setup(QUN8, NONE, ['diaochan', 'gaoshun'], [S, S]);
     s = step(s, 0, 0)[0]; // 貂蟬 1/1/1/1
     fill(s, [2, 3, 5, 6], 1);
-    s = step(s, 0, 8)[0];
     let says: string[];
-    [s, says] = step(s, 0, 7); // 剩 2 格
+    [s, says] = step(s, 0, 8); // 剩 3 格：輪到己方回合開始
     expect(says.some((t) => t.includes('【群陣營・終盤】'))).toBe(true);
     expect(sum(s, 0)).toBe(4 + 4);
   });

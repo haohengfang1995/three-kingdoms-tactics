@@ -814,19 +814,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   const card = s.hands[p][move.handIndex];
   if (!card) throw new Error('手牌不存在');
 
-  // 1. 回合開始
-  r.expire(p, 'start');
-  for (let cell = 0; cell < 9; cell++) {
-    if (s.board[cell]?.owner === other(p)) r.each(cell, (h) => h.onOpponentTurnStart?.(r, cell));
-  }
-  for (const c of s.board) {
-    const fire = c?.owner === p ? c.statuses.find((st) => st.kind === 'yeyan') : undefined;
-    if (fire && --fire.n <= 0) c!.statuses = c!.statuses.filter((st) => st !== fire);
-  }
-  for (let cell = 0; cell < 9; cell++) {
-    if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnStart?.(r, cell));
-  }
-  r.endgameBonus(p);
+  // 1. 回合開始已在上一手結束時處理（beginTurn），玩家選牌前就看得到結果
 
   // 2. 出牌
   s.hands[p].splice(move.handIndex, 1);
@@ -913,15 +901,54 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   fx.lastPlayedUid = card.uid;
 
   s.turnNo++;
-  s.finished = s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
-  if (s.finished) {
-    for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
-  }
   // 只有一方沒有手牌時，由另一方繼續出牌；洛神讓出牌方再出一次
   const extra = fx.extraTurn && s.hands[p].length > 0;
   fx.extraTurn = false;
   s.turn = extra ? p : s.hands[other(p)].length ? other(p) : p;
+  nextTurn(r);
   return { state: s, events };
+}
+
+/** 對局是否結束：棋盤填滿，或雙方都沒有手牌 */
+const isOver = (s: GameState) => s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
+
+/**
+ * 進入 s.turn 的回合：先檢查是否結束，再處理回合開始的效果。
+ * 回合開始的技能可能棄掉、抽進手牌或改變棋盤，所以在玩家選牌之前處理，
+ * 出牌時的手牌編號與格子才會對應到玩家看到的局面。
+ * 回合開始後出牌方沒有手牌時（例如被棄光），改由對方出牌並處理對方的回合開始。
+ */
+function nextTurn(r: Resolver) {
+  const s = r.s;
+  for (let tries = 0; tries < 2; tries++) {
+    s.finished = isOver(s);
+    if (s.finished) break;
+    if (!s.hands[s.turn].length) s.turn = other(s.turn);
+    beginTurn(r, s.turn);
+    s.finished = isOver(s);
+    if (s.finished || s.hands[s.turn].length) break;
+  }
+  if (!s.finished && !s.hands[s.turn].length) s.turn = other(s.turn);
+  if (s.finished) {
+    for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
+  }
+}
+
+/** 回合開始：狀態到期、對手的敵回合起始技能、業炎倒數、己方的回合開始技能、終盤陣營加成 */
+function beginTurn(r: Resolver, p: Player) {
+  const s = r.s;
+  r.expire(p, 'start');
+  for (let cell = 0; cell < 9; cell++) {
+    if (s.board[cell]?.owner === other(p)) r.each(cell, (h) => h.onOpponentTurnStart?.(r, cell));
+  }
+  for (const c of s.board) {
+    const fire = c?.owner === p ? c.statuses.find((st) => st.kind === 'yeyan') : undefined;
+    if (fire && --fire.n <= 0) c!.statuses = c!.statuses.filter((st) => st !== fire);
+  }
+  for (let cell = 0; cell < 9; cell++) {
+    if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnStart?.(r, cell));
+  }
+  r.endgameBonus(p);
 }
 
 /** 分數 = 場上自己的牌（不含工事）+ 手上剩下的牌 */
