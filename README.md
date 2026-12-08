@@ -37,6 +37,7 @@ npm run dev
 | 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
+| 引擎測試（規則、資料、整局；技能測試依分類分檔，對應 `src/engine/skills/`） | [src/engine/tests/](src/engine/tests/helpers.ts) |
 | 好友對戰伺服器（房間、通訊格式、連線） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
 | 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
 | 未知參考技能 ID 的原創補案 | [src/engine/level-skill-supplements.ts](src/engine/level-skill-supplements.ts) |

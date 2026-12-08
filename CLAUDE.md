@@ -8,4 +8,4 @@
 - [allskills.md](docs/allskills.md) 是 `levels.ts` 讀取的參考技能表，保留參考作品的原文，不改寫說明；編輯時保留表格格式，改完執行 `npm run gen:catalogue` 重新產生網頁使用的 `src/engine/skill-catalogue.data.ts`（測試會檢查兩者一致）。畫面上的技能說明依實際效果重寫在 `src/engine/skill-text.ts`，改技能效果時同步更新那裡的說明。原創補案集中在 `src/engine/level-skill-supplements.ts`，更新時同步記錄到 [武將技能缺漏清單](docs/character-skill-gaps.md)。
 - 玩家養成（個人檔案、關卡、金幣、升級、突破）的設計與進度見 [progression-design.md](docs/progression-design.md)，個人檔案程式在 `src/profile/profile.ts`，關卡資料與破關結算在 `src/profile/stages.ts`。要測試高等級武將時，用 `npm run dev` 開啟開發者模式，可一鍵設定雙方等級。
 - 專案檔名和資料夾一律使用英文。Markdown 正文與畫面顯示可使用繁體中文。
-- 程式修改後用 `npm test` 和 `npm run build` 驗證。新增對戰技能時，讓卡面說明與引擎行為互相對應。
+- 程式修改後用 `npm test` 和 `npm run build` 驗證。引擎測試在 `src/engine/tests/`：技能測試放在 `tests/skills/` 中與技能同分類的檔案，共用的牌組與小工具在 `tests/helpers.ts`。新增對戰技能時，讓卡面說明與引擎行為互相對應。
