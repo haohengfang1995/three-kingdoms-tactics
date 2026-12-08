@@ -28,6 +28,8 @@ npm run dev
 | 武將名稱、陣營與 Lv1 點數 | [src/engine/cards.ts](src/engine/cards.ts) |
 | 結算流程、翻牌與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
 | 技能效果（以參考技能 ID 註冊） | [src/engine/skills.ts](src/engine/skills.ts)（Lv1）、[src/engine/skills-advanced.ts](src/engine/skills-advanced.ts)（Lv2～Lv5）、[src/engine/skill-kit.ts](src/engine/skill-kit.ts)（共用型別與工具） |
+| 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
+| 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
 | 好友對戰（房間、連線、伺服器） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
 | 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |

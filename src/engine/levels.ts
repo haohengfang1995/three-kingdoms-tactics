@@ -41,7 +41,7 @@ import type { Stats } from './types';
  *       stats: [7, 6, 6, 3],                 // 上、右、下、左，1–10（10 顯示為 A）
  *       skills: [
  *         { name: '奸雄', desc: '……' },                     // 與上一級同名、未標 upgraded → 一般顯示
- *         { name: '某技能', desc: '……', type: '登場' },     // 上一級沒有的名稱 → 自動標「NEW」
+ *         { name: '某技能', desc: '……' },     // 上一級沒有的名稱 → 自動標「NEW」
  *       ],
  *     },
  *     // Lv3
@@ -74,8 +74,6 @@ export interface LevelSkill {
   id?: string;
   name: string;
   desc: string;
-  /** 技能類型標籤，例如 登場／攻擊／防守／被動／戰後／回合結束／被翻轉；可省略 */
-  type?: string;
   /** 相較上一級是強化版時設為 true，畫面會標「強化」 */
   upgraded?: boolean;
 }

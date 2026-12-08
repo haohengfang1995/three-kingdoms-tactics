@@ -12,6 +12,8 @@ import { applyBreakthrough, BREAKTHROUGH_COST, breakthroughProblem, buyBreakthro
 import { CHAPTERS, clearStage, deckLabel, entryOf, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
 import { DuelClient } from './duel/client';
+import { skillCategories } from './engine/skill-categories';
+import { categoryTags, openHelp } from './ui/help';
 import { duelDeckProblem, DUEL_LEVEL, NAME_MAX, type EndReason, type ServerMsg } from './duel/protocol';
 
 /** 畫面上的「我方」與「對手」：對電腦時固定是 0 和 1，好友對戰時依伺服器分配的座位 */
@@ -191,7 +193,7 @@ function fakeCard(id: string, level = levelFor(id)): CardInstance {
 /** 技能的簡短說明：類型、名稱、未實作標示與效果 */
 function skillLine(k: LevelSkill): string {
   const todo = isImplemented(k.id) ? '' : '<span class="tag todo">未實作</span>';
-  return `${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${todo}${esc(k.desc)}`;
+  return `${categoryTags(skillCategories(k.id))}<b>【${esc(k.name)}】</b>${todo}${esc(k.desc)}`;
 }
 
 function skillsSummary(id: string, level = 1): string {
@@ -264,7 +266,7 @@ function detailHtml(id: string): string {
       ? data.skills.map((k) => {
           const tag = k.upgraded ? '<span class="tag up">強化</span>' : prev && !prevNames.has(k.name) ? '<span class="tag new">NEW</span>' : '';
           const todo = isImplemented(k.id) ? '' : '<span class="tag todo">對戰未實作</span>';
-          return `<li>${k.type ? `<span class="stype">${esc(k.type)}</span>` : ''}<b>【${esc(k.name)}】</b>${tag}${todo}<div>${esc(k.desc)}</div></li>`;
+          return `<li>${categoryTags(skillCategories(k.id))}<b>【${esc(k.name)}】</b>${tag}${todo}<div>${esc(k.desc)}</div></li>`;
         }).join('')
       : '<li class="muted">無技能</li>';
     body = `<div class="detail-card">${card}</div>
@@ -437,12 +439,10 @@ function renderMenu() {
       <header class="title">
         <h1>九宮三國</h1>
         <p class="sub">暫定名稱 · 原型 v0.2</p>
+        <button class="ghost small help-open" id="help-open">遊戲說明</button>
       </header>
       ${modeTabs}
       ${info}
-      <section class="rules">
-        <p>每人帶 8 名武將${mode === 'duel' ? `（好友對戰不能重複，一律 Lv${DUEL_LEVEL}）` : '（不足時可放「士兵」補位）'}，開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。${mode === 'duel' ? '對手的牌組名單和手牌都看不到。' : '對手的牌組名單公開，手牌看不到。'}牌組有 5 名以上同陣營武將時有<b>陣營加成</b>，8 名全同陣營則換成另一種加成。</p>
-      </section>
       ${mode === 'stage' ? stagePanel() : mode === 'duel' ? '' : `<div class="toolbar">
         <div class="seg">
           ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
@@ -548,6 +548,12 @@ function renderMenu() {
     startGame();
   });
   if (mode === 'duel') bindDuelPanel(rerender);
+  app.querySelector('#help-open')!.addEventListener('click', () => showHelp());
+}
+
+/** 打開遊戲說明；規則會依目前模式（好友對戰）調整 */
+function showHelp() {
+  openHelp({ duel: mode === 'duel', duelLevel: DUEL_LEVEL, statuses: Object.values(STATUS_LABEL) });
 }
 
 function bindDetail(rerender: () => void) {
@@ -938,7 +944,7 @@ function renderGame() {
   app.innerHTML = `
     <div class="game">
       <div class="bar top">
-        <button class="ghost small" id="back">${isDuel ? (over ? '← 房間' : '投降') : '← 選將'}</button>
+        <span class="bar-left"><button class="ghost small" id="back">${isDuel ? (over ? '← 房間' : '投降') : '← 選將'}</button><button class="ghost small" id="help-open" title="遊戲說明" aria-label="遊戲說明">？</button></span>
         ${isDuel ? '' : `<details class="decklist"><summary>電腦的牌組</summary>${state.decklists[foe].map((id) => CARD_MAP[id].name).join('、')}</details>`}
         <span class="who ai">${esc(foeLabel())} <b>${s1}</b><small>牌庫 ${state.piles[foe].length}</small></span>
       </div>
@@ -956,6 +962,7 @@ function renderGame() {
 
   const logEl = app.querySelector('#battle-log');
   if (logEl) logEl.scrollTop = logEl.scrollHeight;
+  app.querySelector('#help-open')!.addEventListener('click', () => showHelp());
   app.querySelector('#back')!.addEventListener('click', () => {
     if (!isDuel) return leaveGame();
     if (over) return backToRoom();

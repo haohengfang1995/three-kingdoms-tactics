@@ -47,6 +47,32 @@
 - 原本沒有頭像的武將（2026-12-07）：關興 avatar/106、張苞 100、祝融 110、文醜 103、蔡文姬 76。公孫瓚卡圖用 card_m/109，頭像從卡圖裁出。沒有頭像時一律從卡圖自動裁出頭部。
 - 工事卡圖：鐵蒺藜 card_m/151、拒馬 150、刀車 149。關卡 NPC 的卡圖見 [養成與關卡設計](progression-design.md#關卡-npc-單位)。
 
+### 技能分類
+
+技能依「什麼時候發動」分成 13 類，由 [skill-categories.ts](../src/engine/skill-categories.ts) 從技能在引擎中使用的時機自動判斷，不手寫標籤，所以分類永遠和實際結算一致。一個技能可能同時屬於多類。分類看的是發動時機，不是效果，例如【據守】是登場時取得抵抗翻面的狀態，歸在「登場」。
+
+| 分類 | 什麼時候發動 | 引擎時機 |
+| --- | --- | --- |
+| 登場 | 自己放上棋盤時 | `onEnter` |
+| 攻擊 | 自己比點時，改變比較方式、點數或攻擊範圍 | `modifyAttack`、`reach`、`lowerWins`、`skilllessFall`、`pickOne`、`removeAttacked` |
+| 戰後 | 自己比點結束後 | `afterAttack` |
+| 防守 | 自己被攻擊、快被翻面，或技能被封鎖時 | `modifyDefense`、`beforeFlipped`、`interceptAttack`、`losesTo`、`alwaysFlipped`、`removeInsteadOfFlip`、`onAttacked`、`onSilenced` |
+| 被翻轉 | 自己被翻面之後 | `onFlipped` |
+| 回合開始 | 己方或對手的回合開始時 | `onTurnStart`、`onOpponentTurnStart` |
+| 回合結束 | 己方或對手的回合結束時，含對局結束 | `onTurnEnd`、`onOpponentTurnEnd`、`onGameEnd` |
+| 他牌登場 | 其他牌放上棋盤時 | `onOtherEnter`、`onNonHandEnter` |
+| 他牌被翻轉 | 隊友或其他牌被翻面時 | `onAllyFlipped`、`onAnyFlipped`、`onAllyFlips`、`onFriendlyFlips` |
+| 離場 | 有牌離開棋盤時 | `onAnyLeave` |
+| 移動 | 有牌在棋盤上移動時 | `onMoved`、`onUnitMoved` |
+| 抽牌 | 有人從牌庫抽牌時 | `onCardsDrawn` |
+| 常駐 | 在場就一直有效 | `blocksStatus`、`blocksDraw`、`adjustAura`、`blocksMove` |
+
+新增技能時機（`SkillHandler` 的新欄位）時，要在 `SKILL_CATEGORIES` 中歸到一類。沒有任何分類的只有沒有效果的【若愚】（1208、1209）與工事拒馬。
+
+分類標籤顯示在武將一覽、武將詳情與對戰中的卡片說明。選將畫面與對戰畫面的「遊戲說明」視窗（[help.ts](../src/ui/help.ts)）有三個分頁：規則、技能（依分類列出全部技能與擁有者，可搜尋）、狀態圖示。
+
+2026-12-08 以前，原創補案的 62 個技能有手寫的類型標籤（`SkillSupplement.type`），其餘技能沒有。改為自動判斷時逐一比對，62 個標籤和引擎的發動時機全部一致，之後移除手寫標籤。
+
 ## 結算順序
 1. 出牌玩家的回合開始：移除到期狀態、對手的「對手回合開始」技能（看破、智遲）、業炎回復 1 點、回合開始技能（勇冠扣點、離殤）、終盤陣營加成。回合開始在上一手結束、玩家選牌**之前**結算（2026-12-08 起），所以玩家看得到被棄掉、被封住或抽到的牌再決定出哪張。回合開始後出牌方沒有手牌時，改由對方出牌。
 2. 牌放上棋盤（受【結姻】影響時立刻倒戈；受【悲憤】影響時四邊 +2；受【禁聲】影響時本回合技能失效；受【締約】影響時本回合不能攻擊）

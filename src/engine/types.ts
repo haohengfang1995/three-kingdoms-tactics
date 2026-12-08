@@ -6,7 +6,6 @@ export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'none';
 export type Stats = [number, number, number, number];
 
 /** 技能類型，用於畫面顯示與文件分類 */
-export type SkillType = '登場' | '攻擊' | '防守' | '被動' | '戰後' | '回合結束' | '被翻轉';
 
 export interface CardDef {
   id: string;
