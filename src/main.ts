@@ -41,21 +41,24 @@ function headOf(card: CardInstance): { src?: string; cls: string } {
 
 // ───────── 共用：卡片 HTML ─────────
 const STATUS_LABEL: Record<Status['kind'], [string, string]> = {
-  muliao: ['僚', '幕僚：有相鄰友軍時擋一次翻面'],
-  mulian: ['簾', '幕簾：有相鄰友軍就能擋翻面'],
-  jushou: ['守', '據守：抵抗翻面'],
-  hongyan: ['紅', '紅顏：抵抗翻面'],
-  jinshui: ['水', '浸水：技能失效，抵抗翻面的狀態不能發動'],
-  yeyan: ['炎', '業炎：四邊扣點，每回合回復 1'],
-  chain: ['鎖', '連鎖：被翻面後進攻一次'],
-  silence: ['封', '技能失效'],
-  noattack: ['止', '本回合不能攻擊'],
-  fangshu: ['術', '方術：抵消扣點'],
-  buff: ['增', '暫時加點'],
-  huwei: ['衛', '護衛：相鄰友軍遭翻轉時反攻把它翻回，僅一次'],
-  hujia: ['駕', '護駕：相鄰友軍倒戈時攻回來，每回合一次'],
+  muliao: ['僚', '幕僚：有相鄰友軍時，擋下一次進攻造成的翻面，擋完就消失'],
+  mulian: ['簾', '幕簾：有相鄰友軍時，擋下進攻造成的翻面，次數不限'],
+  jushou: ['守', '據守：到期前不會被進攻翻面'],
+  hongyan: ['紅', '紅顏：擋下進攻造成的翻面，次數用完就消失'],
+  jinshui: ['水', '浸水：技能失效，身上的幕僚、幕簾、據守、紅顏也擋不住翻面'],
+  yeyan: ['炎', '業炎：四邊各扣點，持有者每個回合開始時回復 1 點'],
+  chain: ['鎖', '連鎖：被翻面後，替新的持有者進攻一次，然後消失'],
+  silence: ['封', '技能失效（鎖定技仍有效），被翻面也不會解除'],
+  noattack: ['止', '本回合不能進攻'],
+  fangshu: ['術', '方術：抵消接下來的扣點'],
+  buff: ['增', '暫時加點：四邊各加點，到期移除'],
+  huwei: ['衛', '護衛：相鄰友軍被翻面時，進攻那張牌一次嘗試翻回來，用一次就消失'],
+  hujia: ['駕', '護駕：相鄰友軍被翻面時，進攻那張牌一次嘗試翻回來，每回合一次'],
 };
-const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${['yeyan', 'hongyan', 'fangshu', 'buff'].includes(st.kind) ? `（${st.n}）` : ''}`;
+/** 狀態說明；業炎、紅顏、方術、暫時加點附上目前的數值 */
+const STATUS_AMOUNT: Partial<Record<Status['kind'], string>> = { yeyan: '四邊各 −', hongyan: '剩 ', fangshu: '剩 ', buff: '四邊各 +' };
+const STATUS_UNIT: Partial<Record<Status['kind'], string>> = { hongyan: ' 次', fangshu: ' 次' };
+const statusText = (st: Status) => `${STATUS_LABEL[st.kind][1]}${STATUS_AMOUNT[st.kind] ? `（${STATUS_AMOUNT[st.kind]}${st.n}${STATUS_UNIT[st.kind] ?? ''}）` : ''}`;
 
 function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt?: string, compareTo?: readonly number[], portraitOverride?: string): string {
   const def = CARD_MAP[card.defId];

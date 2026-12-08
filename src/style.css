@@ -171,6 +171,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .help-skill-desc { padding: 0 0 8px 14px; opacity: 0.9; }
 .help-statuses { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .help-statuses li { display: flex; align-items: center; gap: 10px; }
+.help-h { margin: 14px 0 4px; font-family: var(--serif); color: var(--gold); font-size: 1rem; }
+.help-rules-list { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.help-glossary { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.help-glossary b { display: inline-block; min-width: 5.5em; margin-right: 8px; color: var(--gold); }
 .help-status { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); color: #ffe9a8; font-family: var(--serif); font-weight: 900; }
 .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 14px 0 6px; flex-wrap: wrap; }
 .seg { display: flex; border: 1px solid rgba(214, 178, 94, 0.5); border-radius: 8px; overflow: hidden; }

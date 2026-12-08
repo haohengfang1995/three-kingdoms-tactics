@@ -1,6 +1,7 @@
 import { CARD_MAP, CARDS } from './cards';
 import skillCatalogue from '../../docs/allskills.md?raw';
 import { CARD_SKILL_SUPPLEMENTS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import { SKILL_TEXT } from './skill-text';
 // 有不同造型的武將在 Lv2 換圖；更高等級沿用這張圖，直到另有設定。
 import guojiaLv2Card from '../ui/assets/resource/king_ui/assets/card_m/301.png';
 import zhangliaoLv2Card from '../ui/assets/resource/king_ui/assets/card_m/302.png';
@@ -119,10 +120,12 @@ function readCatalogue(markdown: string): Map<string, CatalogueCard> {
       }
       const desc = descriptions[index];
       const separator = desc?.indexOf('：') ?? -1;
+      const id = label.match(/ \((\d+)\)$/)?.[1];
       return {
-        id: label.match(/ \((\d+)\)$/)?.[1],
+        id,
         name: label.replace(/ \(\d+\)$/, ''),
-        desc: desc && separator >= 0 ? desc.slice(separator + 1) : '原版效果待確認。',
+        // 畫面顯示依實際效果重寫的說明（skill-text.ts）；參考表原文只留在 allskills.md
+        desc: (id && SKILL_TEXT[id]) || (desc && separator >= 0 ? desc.slice(separator + 1) : '原版效果待確認。'),
       };
     });
     if (!card.levels.has(level)) card.levels.set(level, skills);

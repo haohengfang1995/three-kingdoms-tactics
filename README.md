@@ -28,6 +28,7 @@ npm run dev
 | 武將名稱、陣營與 Lv1 點數 | [src/engine/cards.ts](src/engine/cards.ts) |
 | 結算流程、翻牌與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
 | 技能效果（以參考技能 ID 註冊） | [src/engine/skills.ts](src/engine/skills.ts)（Lv1）、[src/engine/skills-advanced.ts](src/engine/skills-advanced.ts)（Lv2～Lv5）、[src/engine/skill-kit.ts](src/engine/skill-kit.ts)（共用型別與工具） |
+| 技能顯示說明（依實際效果重寫，取代參考原文） | [src/engine/skill-text.ts](src/engine/skill-text.ts) |
 | 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
