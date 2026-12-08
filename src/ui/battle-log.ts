@@ -1,0 +1,70 @@
+import { opposite, other } from '../engine/board';
+import { CARD_MAP } from '../engine/cards';
+import type { FlipCompare, GameEvent, GameState, Player } from '../engine/types';
+import { CELL_NAME, fmt, SIDE_LABEL } from './html';
+
+/** 戰報：把引擎事件寫成文字。純函式，不碰畫面 */
+
+export interface LogEntry {
+  text: string;
+  /** 這行屬於哪一方（決定顏色） */
+  who?: Player;
+  kind?: 'move' | 'flip' | 'blocked' | 'skill' | 'note';
+}
+
+/**
+ * 把一個事件寫成戰報；翻面會附上比點的邊與點數，不是比點造成的翻面註明是技能造成的。
+ * whoName 決定怎麼稱呼雙方（「你」「電腦」或好友對戰的暱稱）。
+ */
+export function eventEntry(e: GameEvent, before: GameState, after: GameState, whoName: (p: Player) => string): LogEntry | null {
+  const cardAt = (cell: number) => after.board[cell] ?? before.board[cell];
+  const nameAt = (cell: number) => {
+    const c = cardAt(cell);
+    return c ? CARD_MAP[c.defId].name : '？';
+  };
+  const findByUid = (uid: number) =>
+    [...after.board, ...before.board, ...after.hands.flat(), ...before.hands.flat()].find((c) => c?.uid === uid) ?? null;
+  switch (e.type) {
+    case 'place': {
+      const c = before.hands[e.player].find((h) => h.uid === e.uid);
+      // 好友對戰中對手的手牌是看不到內容的牌，改用棋盤上的牌名
+      return { text: `${whoName(e.player)}打出 ${c && !c.hidden ? CARD_MAP[c.defId].name : nameAt(e.cell)}，放在${CELL_NAME[e.cell]}`, who: e.player, kind: 'move' };
+    }
+    case 'flip': {
+      const victim = `${whoName(other(e.to))}的${nameAt(e.cell)}`;
+      const by = cardAt(e.by);
+      const attacker = by ? `${whoName(e.to)}的${nameAt(e.by)}` : whoName(e.to);
+      if (e.combo || !e.cmp) return { text: `${attacker} 以技能把 ${victim} 翻面`, who: e.to, kind: 'flip' };
+      return { text: `${attacker} 把 ${victim} 翻面（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
+    }
+    case 'blocked': {
+      const c = cardAt(e.cell);
+      return { text: `${c ? `${whoName(c.owner)}的` : ''}${nameAt(e.cell)} 受【${e.reason}】保護，沒有被翻面`, who: c?.owner, kind: 'blocked' };
+    }
+    case 'skill': {
+      if (e.player !== undefined) return { text: `${whoName(e.player)}${e.text}`, who: e.player, kind: 'skill' };
+      const c = findByUid(e.uid);
+      return { text: c ? `${whoName(c.owner)}的${e.text}` : e.text, who: c?.owner, kind: 'skill' };
+    }
+    case 'leave': return { text: `${e.name} 離場`, kind: 'skill' };
+    case 'summon': return { text: `召喚了 ${e.name}`, kind: 'skill' };
+    case 'move': return { text: `${nameAt(e.to)} 從${CELL_NAME[e.from]}移到${CELL_NAME[e.to]}`, kind: 'skill' };
+    case 'discard': return { text: `${whoName(e.player)}棄掉 ${e.count} 張手牌`, who: e.player, kind: 'skill' };
+    case 'draw': return { text: `${whoName(e.player)}從牌庫抽了 ${e.count} 張`, who: e.player, kind: 'skill' };
+  }
+}
+
+/**
+ * 比點翻面的說明，用引擎記下的實際比較內容：
+ * 一般是「右 8 > 左 4」；技能改了比較的邊或點數時附上技能名稱與說明（例如點破改比對方最低的邊）。
+ */
+export function compareText(c: FlipCompare): string {
+  const tag = c.skills.length ? `。${c.skills.map((k) => `【${k.name}】${k.desc}`).join('；')}` : '';
+  const atk = `${SIDE_LABEL[c.atkSide]} ${fmt(c.atk)}`;
+  const facing = c.defSide === opposite(c.atkSide);
+  const def = `${facing ? '' : '對方'}${SIDE_LABEL[c.defSide]}${facing ? '' : '邊'} ${fmt(c.def)}`;
+  if (c.rule === 'lower') return `${atk} < ${def}，點數較低者勝${tag}`;
+  if (c.rule === 'always') return `被進攻就一定會翻面${tag}`;
+  if (c.rule === 'skillless') return `沒有技能（或技能失效）的牌一定會被翻面${tag}`;
+  return `${atk} > ${def}${tag}`;
+}

@@ -24,7 +24,12 @@ npm run dev
 | 要調整的內容 | 檔案 |
 | --- | --- |
 | 個人檔案（收藏、等級、牌組、金幣） | [src/profile/profile.ts](src/profile/profile.ts) |
-| 選將、武將一覽與對戰畫面 | [src/main.ts](src/main.ts)、[src/style.css](src/style.css) |
+| 畫面骨架、事件委派與畫面切換 | [src/ui/app.ts](src/ui/app.ts)（進入點 [src/main.ts](src/main.ts)） |
+| 模式規則（關卡、練習、開發者、好友對戰）與牌組 | [src/ui/modes.ts](src/ui/modes.ts) |
+| 選將畫面、武將詳情 | [src/ui/menu.ts](src/ui/menu.ts)、[src/ui/detail.ts](src/ui/detail.ts) |
+| 對戰畫面、戰報文字 | [src/ui/battle.ts](src/ui/battle.ts)、[src/ui/battle-log.ts](src/ui/battle-log.ts) |
+| 卡片與技能的共用 HTML、樣式 | [src/ui/card-view.ts](src/ui/card-view.ts)、[src/style.css](src/style.css) |
+| 好友對戰的房間面板與連線 | [src/ui/duel-session.ts](src/ui/duel-session.ts) |
 | 武將名稱、陣營與 Lv1 點數 | [src/engine/cards.ts](src/engine/cards.ts) |
 | 結算流程、翻牌與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
 | 技能效果（以參考技能 ID 註冊） | [src/engine/skills.ts](src/engine/skills.ts)（Lv1）、[src/engine/skills-advanced.ts](src/engine/skills-advanced.ts)（Lv2～Lv5）、[src/engine/skill-kit.ts](src/engine/skill-kit.ts)（共用型別與工具） |
@@ -32,7 +37,7 @@ npm run dev
 | 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
-| 好友對戰（房間、連線、伺服器） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
+| 好友對戰伺服器（房間、通訊格式、連線） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
 | 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
 | 未知參考技能 ID 的原創補案 | [src/engine/level-skill-supplements.ts](src/engine/level-skill-supplements.ts) |
 | 頭像及全身卡圖對應 | [src/ui/portraits.ts](src/ui/portraits.ts) |

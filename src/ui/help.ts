@@ -1,7 +1,11 @@
 import { CARDS, FACTION_NAME } from '../engine/cards';
 import { BONUS_MIN, BONUS_TEXT, DRAW_FALLBACK_TEXT } from '../engine/factions';
 import { levelOf } from '../engine/levels';
-import { SKILL_CATEGORIES, skillEntries, type SkillCategory, type SkillEntry } from '../engine/skill-categories';
+import { SKILL_CATEGORIES, skillEntries, type SkillEntry } from '../engine/skill-categories';
+import { DUEL_LEVEL } from '../duel/protocol';
+import { categoryTags, STATUS_LABEL } from './card-view';
+import { esc } from './html';
+import { deck } from './modes';
 
 /**
  * 遊戲說明視窗：規則、技能分類（全部技能清單，可搜尋）、狀態圖示。
@@ -9,26 +13,16 @@ import { SKILL_CATEGORIES, skillEntries, type SkillCategory, type SkillEntry } f
  */
 export type HelpTab = 'rules' | 'skills' | 'status';
 
-export interface HelpContext {
-  /** 好友對戰：規則改寫成好友對戰的版本 */
-  duel: boolean;
-  duelLevel: number;
-  /** 狀態圖示：縮寫與說明 */
-  statuses: [string, string][];
-}
 
 const TABS: [HelpTab, string][] = [['rules', '規則'], ['skills', '技能'], ['status', '狀態圖示']];
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-export const categoryTags = (cats: readonly SkillCategory[]) => cats.map((c) => `<span class="stype">${c}</span>`).join('');
 
 let root: HTMLElement | null = null;
 let tab: HelpTab = 'rules';
-let ctx: HelpContext;
 let entries: SkillEntry[] | null = null;
 
-export function openHelp(context: HelpContext, start: HelpTab = tab) {
-  ctx = context;
+/** 打開遊戲說明；規則依目前模式（好友對戰）調整 */
+export function openHelp(start: HelpTab = tab) {
   tab = start;
   if (!root) {
     root = document.createElement('div');
@@ -47,10 +41,11 @@ export function closeHelp() {
 export const helpOpen = () => !!root?.innerHTML;
 
 function rulesHtml(): string {
-  const deck = ctx.duel
-    ? `每人帶 8 名武將，同一名武將只能放一張，一律 Lv${ctx.duelLevel}。`
+  const duel = deck.mode === 'duel';
+  const deckText = duel
+    ? `每人帶 8 名武將，同一名武將只能放一張，一律 Lv${DUEL_LEVEL}。`
     : '每人帶 8 名武將，不足時可放「士兵」補位。';
-  const info = ctx.duel ? '對手的牌組名單和手牌都看不到。' : '對手的牌組名單公開，手牌看不到。';
+  const info = duel ? '對手的牌組名單和手牌都看不到。' : '對手的牌組名單公開，手牌看不到。';
   const factions = (['wei', 'shu', 'wu', 'qun'] as const).map((f) => `<tr>
       <th>${FACTION_NAME[f]}</th>
       <td>${esc(BONUS_TEXT[f].opening)}</td>
@@ -58,7 +53,7 @@ function rulesHtml(): string {
     </tr>`).join('');
   return `<div class="help-rules">
     <h4>牌組與手牌</h4>
-    <p>${deck}開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。${info}</p>
+    <p>${deckText}開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。${info}</p>
     <h4>出牌與翻面</h4>
     <p>雙方輪流把一張手牌放進 3×3 棋盤的空格。新放下的卡會和上下左右的敵卡比點數，<b>朝向對方的那一邊點數較大，就把對方翻成自己的</b>。卡片四邊的數字就是點數，A 代表 10。</p>
     <p>技能可能改變比點的方式，例如改比最弱的邊、點數低的一方勝，或攻擊不相鄰的格子。各技能何時發動，請看「技能」分頁。</p>
@@ -128,7 +123,7 @@ const STATUS_RULES = [
 ];
 
 function statusHtml(): string {
-  const rows = ctx.statuses.map(([short, desc]) => `<li><span class="help-status">${esc(short)}</span>${esc(desc)}</li>`).join('');
+  const rows = Object.values(STATUS_LABEL).map(([short, desc]) => `<li><span class="help-status">${esc(short)}</span>${esc(desc)}</li>`).join('');
   const rules = STATUS_RULES.map((r) => `<li>${esc(r)}</li>`).join('');
   const words = GLOSSARY.map(([w, d]) => `<li><b>${esc(w)}</b>${esc(d)}</li>`).join('');
   return `<p class="help-note">卡片右上角的小字是目前身上的狀態。對戰中點一下卡片，下方會顯示完整說明。</p>

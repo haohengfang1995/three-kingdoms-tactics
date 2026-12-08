@@ -101,7 +101,7 @@
 - `src/engine/ai.ts`：Alpha-Beta 搜尋，逐步加深並限制思考時間。簡單＝看 1 步加上隨機，普通＝最多看 2 步、1 秒，困難＝最多看 3 步（剩 6 格以下時嘗試算到終局）、2 秒。時間到就採用最後一層完整算完的結果，第一層一定會算完。
 - `src/profile/profile.ts`：玩家個人檔案（收藏、等級、突破調整、牌組、金幣、進度），目前存在瀏覽器本機。
 - `src/profile/economy.ts`：金幣用途（升級價格、突破道具、每日登入）。
-- `src/main.ts` 與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。有關卡模式（依序挑戰 1-1～6-9，首次破關得金幣與武將）、練習模式（只能用擁有的武將）與開發者模式（只在 `npm run dev`／`npm start` 時出現，可用全部武將並一鍵設定雙方等級）。
+- `src/ui/`（進入點 `src/main.ts`）與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。`app.ts` 是骨架：畫面用 innerHTML 重畫，事件統一在 `#app` 上用 `data-action` 委派；`modes.ts` 描述各模式的規則；其餘依畫面分檔（menu、detail、battle、battle-log、duel-session、card-view、help）。有關卡模式（依序挑戰 1-1～6-9，首次破關得金幣與武將）、練習模式（只能用擁有的武將）與開發者模式（只在 `npm run dev`／`npm start` 時出現，可用全部武將並一鍵設定雙方等級）。
 
 ## 後續規劃
 - 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。

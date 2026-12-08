@@ -36,7 +36,7 @@
 | `src/duel/rooms.ts` | 房間與對局邏輯（純邏輯，不碰網路），有單元測試 |
 | `src/duel/client.ts` | 瀏覽器端的連線 |
 | `server/duel-server.ts` | Vite 外掛：在開發伺服器的 `/duel-ws` 掛上 WebSocket，透過 `ssrLoadModule` 載入 `rooms.ts` |
-| `src/main.ts` | 好友對戰的選將、房間面板與對戰畫面 |
+| `src/ui/duel-session.ts` | 好友對戰的房間面板、連線，以及對戰畫面中好友對戰專用的部分 |
 
 修改 `rooms.ts` 或引擎後要重新啟動 `npm run dev`，伺服器才會載入新版；進行中的房間會消失。
 
