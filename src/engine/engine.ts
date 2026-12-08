@@ -3,11 +3,11 @@ import { BONUS_TEXT, ENDGAME_EMPTY, factionBonus, type FactionBonus } from './fa
 import { adjacentCells, neighbor, opposite, other, SIDES } from './board';
 import { levelOf, type LevelData } from './levels';
 import { SKILLS, type Attack, type SkillContext, type SkillHandler } from './skills';
-import type { CardInstance, DeckEntry, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
+import type { CardInstance, DeckEntry, FlipCompare, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
- * 卡片的點數與技能依等級從 levels.ts 的 levelOf(id, level) 取得，技能效果見 skills.ts。
+ * 卡片的點數與技能依等級從 levels.ts 的 levelOf(id, level) 取得，技能效果見 skills/（依分類分檔）。
  *
  * 一步的結算順序：
  *   1. 出牌玩家的回合開始：到期狀態移除、業炎回復、回合開始技能
@@ -156,11 +156,11 @@ export function createGame(deck0: DeckEntry[], deck1: DeckEntry[], first: Player
   return s;
 }
 
-/** 對局開始時已發動的陣營加成（魏開局），給畫面顯示 */
-export function openingBonusNotes(s: GameState): string[] {
+/** 對局開始時已發動的陣營加成（魏開局），給畫面顯示；nameOf 決定怎麼稱呼雙方 */
+export function openingBonusNotes(s: GameState, nameOf: (p: Player) => string = (p) => (p === 0 ? '你' : '電腦')): string[] {
   return ([0, 1] as Player[]).flatMap((p) => {
     const b = factionBonus(s.decklists[p]);
-    return b?.faction === 'wei' && b.tier === 'opening' && s.effects[p].bonusUsed ? [`${p === 0 ? '你' : '電腦'}的${FACTION_NAME.wei}陣營加成：${BONUS_TEXT.wei.opening}`] : [];
+    return b?.faction === 'wei' && b.tier === 'opening' && s.effects[p].bonusUsed ? [`${nameOf(p)}的${FACTION_NAME.wei}陣營加成：${BONUS_TEXT.wei.opening}`] : [];
   });
 }
 
@@ -198,7 +198,7 @@ export function cloneState(s: GameState): GameState {
     board: s.board.map((c) => (c ? cc(c) : null)),
     hands: [s.hands[0].map(cc), s.hands[1].map(cc)],
     piles: [s.piles[0].map(cc), s.piles[1].map(cc)],
-    decklists: s.decklists,
+    decklists: [[...s.decklists[0]], [...s.decklists[1]]],
     turn: s.turn,
     turnNo: s.turnNo,
     effects: [{ ...s.effects[0] }, { ...s.effects[1] }],
@@ -501,10 +501,16 @@ class Resolver implements SkillContext {
     return skip || now < 0 ? [] : this.attack(now, { entering: true });
   }
 
+  /**
+   * 把場上的牌送回手牌。也算離場：解除它給的狀態、觸發「有單位離場」的技能（離場時仍以場上的持有者判斷）。
+   * 送回的牌不受手牌上限限制，手牌可以暫時超過 5 張。
+   */
   returnToHand(cell: number, player: Player) {
     const card = this.s.board[cell];
     if (!card) return;
     this.s.board[cell] = null;
+    this.dropSourced(card.uid);
+    for (let i = 0; i < 9; i++) this.each(i, (h) => h.onAnyLeave?.(this, i, card));
     resetCard(card);
     card.owner = player;
     this.s.hands[player].push(card);
@@ -537,14 +543,14 @@ class Resolver implements SkillContext {
     if (hand.length) {
       const c = hand[this.random(hand.length)];
       this.adjust(c, 1);
-      return { uid: c.uid, text: `沒牌可抽，改為手牌 ${CARD_MAP[c.defId].name} 四邊 +1` };
+      return { uid: c.uid, text: `沒牌可抽，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1` };
     }
     const mine = this.s.board.flatMap((c, i) => (c && c.owner === p ? [i] : []));
     if (!mine.length) return { uid: 0, text: '沒牌可抽，也沒有可加點的牌' };
     const cell = mine[this.random(mine.length)];
     const side = SIDES.reduce((a, b) => (this.stat(cell, b) < this.stat(cell, a) ? b : a));
     this.adjust(this.s.board[cell]!, 1, [side]);
-    return { uid: this.s.board[cell]!.uid, text: `沒牌可抽，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的邊 +1` };
+    return { uid: this.s.board[cell]!.uid, text: `沒牌可抽，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的一邊 +1` };
   }
 
   /** 終盤（棋盤剩 3 格以下）的陣營加成，在己方回合開始時檢查 */
@@ -556,7 +562,7 @@ class Resolver implements SkillContext {
     if (wei && hand.length) {
       const c = lowestHand();
       this.adjust(c, 1);
-      this.useBonus(p, wei, c.uid, `手牌 ${CARD_MAP[c.defId].name} 四邊 +1`);
+      this.useBonus(p, wei, c.uid, `手牌 ${CARD_MAP[c.defId].name} 四邊各 +1`);
     }
     const shu = this.bonusOf(p, 'shu', 'full');
     if (shu) {
@@ -572,11 +578,11 @@ class Resolver implements SkillContext {
       if (mine.length) {
         const cell = mine.reduce((a, b) => (this.total(b) < this.total(a) ? b : a));
         this.adjust(this.s.board[cell]!, 1);
-        this.useBonus(p, qun, this.s.board[cell]!.uid, `場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 四邊 +1`);
+        this.useBonus(p, qun, this.s.board[cell]!.uid, `場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 四邊各 +1`);
       } else if (hand.length) {
         const c = lowestHand();
         this.adjust(c, 1);
-        this.useBonus(p, qun, c.uid, `場上沒有群雄，改為手牌 ${CARD_MAP[c.defId].name} 四邊 +1`);
+        this.useBonus(p, qun, c.uid, `場上沒有群雄，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1`);
       }
     }
   }
@@ -589,7 +595,7 @@ class Resolver implements SkillContext {
     for (const [, h] of handlersOf(card)) if (this.s.board[cell] === card) fn(h, card);
   }
 
-  flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean } = {}): boolean {
+  flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean; cmp?: FlipCompare } = {}): boolean {
     const card = this.s.board[cell];
     if (!card || card.owner === to) return false;
     if (card.token) {
@@ -613,7 +619,7 @@ class Resolver implements SkillContext {
     card.owner = to;
     card.flipped++;
     card.statuses = card.statuses.filter((st) => st.kind === 'silence');
-    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack });
+    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to, ...(opts.cmp ? { cmp: opts.cmp } : {}) });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
     this.dropSourced(card.uid);
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev, by));
@@ -680,28 +686,57 @@ class Resolver implements SkillContext {
     if (!attacks.length) return [];
 
     const wins: Attack[] = [];
+    const compares = new Map<Attack, FlipCompare>();
     let reversedBy: number | null = null;
     for (const a of attacks) {
-      const theirs = handlersOf(this.s.board[a.target]!).map(([, h]) => h);
+      const targetCard = this.s.board[a.target]!;
+      const theirPairs = handlersOf(targetCard);
+      const theirs = theirPairs.map(([, h]) => h);
       if (reversedBy === null && theirs.some((h) => h.interceptAttack?.(this, a.target, a))) {
         reversedBy = a.target;
         continue;
       }
-      for (const h of mine) h.modifyAttack?.(this, a);
-      for (const h of theirs) h.modifyDefense?.(this, a);
+      // 記下哪些技能改了這次比點（給戰報說明）
+      const touched: { name: string; desc: string }[] = [];
+      const skillInfo = (card: CardInstance, id: string) => ({ name: skillName(card, id), desc: levelData(card).skills.find((k) => k.id === id)?.desc ?? '' });
+      const snap = () => `${a.atk}/${a.def}/${a.atkSide}/${a.defSide}`;
+      const track = (card: CardInstance, id: string, fn: () => void) => {
+        const s0 = snap();
+        fn();
+        if (snap() !== s0) touched.push(skillInfo(card, id));
+      };
+      for (const [id, h] of handlersOf(me)) if (h.modifyAttack) track(me, id, () => h.modifyAttack!(this, a));
+      for (const [id, h] of theirPairs) if (h.modifyDefense) track(targetCard, id, () => h.modifyDefense!(this, a));
       // 陣營加成・群開局：第一次被攻擊的群雄防守邊 +1
       const def = this.s.board[a.target]!;
       const qun = isGeneral(def) && CARD_MAP[def.defId].faction === 'qun' ? this.bonusOf(def.owner, 'qun', 'opening') : null;
       if (qun) {
         a.def += 1;
-        this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 本次防守邊 +1`);
+        this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 這次防守的邊 +1`);
+        touched.push({ name: '群陣營加成', desc: '第一次被進攻的群雄，這次防守的邊 +1' });
       }
       const lowerWins = mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
       // 集智：持有方在場時，沒有技能的敵牌可被任意攻擊翻面
       const skillless = !theirs.length && this.s.board.some((c) => c?.owner === attacker && handlersOf(c).some(([, h]) => h.skilllessFall));
-      const loses = theirs.some((h) => h.alwaysFlipped || h.losesTo?.(this, a.target, a));
+      // 必定翻面：先看抖M這類無條件的，再看詐降這類有條件的；記下實際決定的技能給戰報
+      const loseBy = theirPairs.find(([, h]) => h.alwaysFlipped) ?? theirPairs.find(([, h]) => h.losesTo?.(this, a.target, a));
+      const loses = !!loseBy;
       const win = skillless || loses || (lowerWins ? a.atk < a.def : a.atk > a.def);
-      if (win) wins.push(a);
+      if (win) {
+        wins.push(a);
+        const rule = skillless ? 'skillless' : loses ? 'always' : lowerWins ? 'lower' : undefined;
+        if (rule === 'always') touched.push(skillInfo(targetCard, loseBy![0]));
+        if (rule === 'lower') {
+          const isLower = ([, h]: [string, SkillHandler]) => !!h.lowerWins;
+          const mineRule = handlersOf(me).find(isLower);
+          const theirRule = theirPairs.find(isLower);
+          if (mineRule) touched.push(skillInfo(me, mineRule[0]));
+          else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
+        }
+        if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
+        const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
+        compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
+      }
     }
     // 雷擊：從贏得了的目標中隨機挑一名
     if (!forced && mine.some((h) => h.pickOne) && wins.length > 1) wins.splice(0, wins.length, this.pick(wins)!);
@@ -719,7 +754,7 @@ class Resolver implements SkillContext {
     const flippedCards: CardInstance[] = [];
     for (const a of wins) {
       const target = this.s.board[a.target]!;
-      if (this.flip(a.target, attacker, cell, { attack: true })) {
+      if (this.flip(a.target, attacker, cell, { attack: true, cmp: compares.get(a) })) {
         flipped.push(a.target);
         sides.push(a.atkSide);
         flippedCards.push(target);
@@ -786,23 +821,11 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   const p = s.turn;
   if (s.finished) throw new Error('遊戲已結束');
   if (s.board[move.cell]) throw new Error('這格已經有卡');
-  if (!legalCells(s).includes(move.cell)) throw new Error('受【嘲諷】影響，必須放在嘲諷者旁邊');
+  if (!legalCells(s).includes(move.cell)) throw new Error('受【嘲諷】影響，必須打在嘲諷者的相鄰格');
   const card = s.hands[p][move.handIndex];
   if (!card) throw new Error('手牌不存在');
 
-  // 1. 回合開始
-  r.expire(p, 'start');
-  for (let cell = 0; cell < 9; cell++) {
-    if (s.board[cell]?.owner === other(p)) r.each(cell, (h) => h.onOpponentTurnStart?.(r, cell));
-  }
-  for (const c of s.board) {
-    const fire = c?.owner === p ? c.statuses.find((st) => st.kind === 'yeyan') : undefined;
-    if (fire && --fire.n <= 0) c!.statuses = c!.statuses.filter((st) => st !== fire);
-  }
-  for (let cell = 0; cell < 9; cell++) {
-    if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnStart?.(r, cell));
-  }
-  r.endgameBonus(p);
+  // 1. 回合開始已在上一手結束時處理（beginTurn），玩家選牌前就看得到結果
 
   // 2. 出牌
   s.hands[p].splice(move.handIndex, 1);
@@ -820,7 +843,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     const n = fx.nextCardBonus;
     fx.nextCardBonus = 0;
     r.adjust(card, n);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，各邊 +${n}` });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
   }
   if (fx.silenceNextBy) {
     const forever = fx.silenceNextForever;
@@ -836,21 +859,21 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     const wu = wuOpen ?? wuFull;
     if (wu) {
       r.adjust(card, 1);
-      r.useBonus(p, wu, card.uid, `${CARD_MAP[card.defId].name} 四邊 +1`);
+      r.useBonus(p, wu, card.uid, `${CARD_MAP[card.defId].name} 四邊各 +1`);
     }
   }
   fx.tauntBy = 0;
   if (fx.noAttackNextBy) {
     fx.noAttackNextBy = 0;
     r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能攻擊` });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
   }
   if (fx.noAttackNearBy) {
     const by = fx.noAttackNearBy;
     fx.noAttackNearBy = 0;
     if (adjacentCells(move.cell).some((n) => s.board[n]?.uid === by)) {
       r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能攻擊` });
+      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
     }
   }
 
@@ -889,15 +912,54 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   fx.lastPlayedUid = card.uid;
 
   s.turnNo++;
-  s.finished = s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
-  if (s.finished) {
-    for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
-  }
   // 只有一方沒有手牌時，由另一方繼續出牌；洛神讓出牌方再出一次
   const extra = fx.extraTurn && s.hands[p].length > 0;
   fx.extraTurn = false;
   s.turn = extra ? p : s.hands[other(p)].length ? other(p) : p;
+  nextTurn(r);
   return { state: s, events };
+}
+
+/** 對局是否結束：棋盤填滿，或雙方都沒有手牌 */
+const isOver = (s: GameState) => s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
+
+/**
+ * 進入 s.turn 的回合：先檢查是否結束，再處理回合開始的效果。
+ * 回合開始的技能可能棄掉、抽進手牌或改變棋盤，所以在玩家選牌之前處理，
+ * 出牌時的手牌編號與格子才會對應到玩家看到的局面。
+ * 回合開始後出牌方沒有手牌時（例如被棄光），改由對方出牌並處理對方的回合開始。
+ */
+function nextTurn(r: Resolver) {
+  const s = r.s;
+  for (let tries = 0; tries < 2; tries++) {
+    s.finished = isOver(s);
+    if (s.finished) break;
+    if (!s.hands[s.turn].length) s.turn = other(s.turn);
+    beginTurn(r, s.turn);
+    s.finished = isOver(s);
+    if (s.finished || s.hands[s.turn].length) break;
+  }
+  if (!s.finished && !s.hands[s.turn].length) s.turn = other(s.turn);
+  if (s.finished) {
+    for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
+  }
+}
+
+/** 回合開始：狀態到期、對手的敵回合起始技能、業炎倒數、己方的回合開始技能、終盤陣營加成 */
+function beginTurn(r: Resolver, p: Player) {
+  const s = r.s;
+  r.expire(p, 'start');
+  for (let cell = 0; cell < 9; cell++) {
+    if (s.board[cell]?.owner === other(p)) r.each(cell, (h) => h.onOpponentTurnStart?.(r, cell));
+  }
+  for (const c of s.board) {
+    const fire = c?.owner === p ? c.statuses.find((st) => st.kind === 'yeyan') : undefined;
+    if (fire && --fire.n <= 0) c!.statuses = c!.statuses.filter((st) => st !== fire);
+  }
+  for (let cell = 0; cell < 9; cell++) {
+    if (s.board[cell]?.owner === p) r.each(cell, (h) => h.onTurnStart?.(r, cell));
+  }
+  r.endgameBonus(p);
 }
 
 /** 分數 = 場上自己的牌（不含工事）+ 手上剩下的牌 */

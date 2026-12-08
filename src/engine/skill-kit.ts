@@ -2,7 +2,7 @@ import { CARD_MAP } from './cards';
 import { adjacentCells, other, SIDES } from './board';
 import type { CardInstance, Faction, GameState, Player, Side, Stats, Status, StatusKind } from './types';
 
-/* 技能共用的型別與小工具：skills.ts（Lv1）與 skills-advanced.ts（Lv2～Lv5）都從這裡取用。 */
+/* 技能共用的型別與小工具：skills/ 下的分類檔與 factories.ts 都從這裡取用。 */
 
 /** 一次比點的資料 */
 export interface Attack {
@@ -167,6 +167,9 @@ export function once(card: CardInstance, key: string): boolean {
   card.marks[key] = 1;
   return true;
 }
+/** 戰報用的帶號數字：+2、−1（減號用全形 −，和技能說明一致） */
+export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
 /** 每回合一次；回傳 true 表示本回合還沒用過 */
 export function oncePerTurn(ctx: SkillContext, card: CardInstance, key: string): boolean {
   const mark = ctx.s.turnNo + 1;
@@ -184,7 +187,7 @@ export function firstDefense(id: string, name: string, cond: (ctx: SkillContext,
       if (!once(me, `${id}:first`)) return;
       if (!cond(ctx, a)) return;
       a.def += 1;
-      ctx.say(me, id, '本次防守邊 +1');
+      ctx.say(me, id, '這次防守的邊 +1');
     },
   };
 }
@@ -210,7 +213,7 @@ export function yeyan(id: string, n: number): SkillHandler {
       for (const f of ownersAround(ctx, cell, other(me.owner))) {
         if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
       }
-      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，各邊 -${n}`);
+      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，四邊各 −${n}`);
     },
   };
 }

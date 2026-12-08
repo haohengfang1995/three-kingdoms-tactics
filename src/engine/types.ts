@@ -5,9 +5,6 @@ export type Player = 0 | 1;
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'none';
 export type Stats = [number, number, number, number];
 
-/** 技能類型，用於畫面顯示與文件分類 */
-export type SkillType = '登場' | '攻擊' | '防守' | '被動' | '戰後' | '回合結束' | '被翻轉';
-
 export interface CardDef {
   id: string;
   name: string;
@@ -16,7 +13,7 @@ export interface CardDef {
   female?: boolean;
   /**
    * 工事（鐵蒺藜等器械）：由技能放上棋盤，佔格、有持有者、可被比點翻面換邊，
-   * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills.ts）。
+   * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills/passive.ts）。
    */
   structure?: string;
   /** NPC 武將（士兵）：沒有技能、不能升級或突破，牌組可放多張，不在收藏中 */
@@ -115,6 +112,18 @@ export interface PlayerEffects {
   bonusUsed: boolean;
 }
 
+/** 一次比點翻轉的實際內容，給戰報說明原因 */
+export interface FlipCompare {
+  atkSide: Side;
+  defSide: Side;
+  atk: number;
+  def: number;
+  /** 改變了這次比點的技能（點破、持平等）與效果說明 */
+  skills: { name: string; desc: string }[];
+  /** 不是「點數大者勝」的特殊勝負：lower 較低者勝（謙遜）、always 被攻擊必翻（抖M、詐降）、skillless 集智 */
+  rule?: 'lower' | 'always' | 'skillless';
+}
+
 export interface GameState {
   board: (CardInstance | null)[];
   hands: [CardInstance[], CardInstance[]];
@@ -134,7 +143,11 @@ export interface GameState {
 
 export type GameEvent =
   | { type: 'place'; player: Player; cell: number; uid: number }
-  | { type: 'flip'; cell: number; by: number; combo: boolean }
+  | {
+      type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player;
+      /** 比點造成的翻轉：實際比較的邊與點數（經過技能修正後），以及影響這次比點的技能名稱 */
+      cmp?: FlipCompare;
+    }
   | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
   | { type: 'blocked'; cell: number; by: number; reason: string }
   | { type: 'leave'; cell: number; uid: number; name: string }
