@@ -543,14 +543,14 @@ class Resolver implements SkillContext {
     if (hand.length) {
       const c = hand[this.random(hand.length)];
       this.adjust(c, 1);
-      return { uid: c.uid, text: `沒牌可抽，改為手牌 ${CARD_MAP[c.defId].name} 四邊 +1` };
+      return { uid: c.uid, text: `沒牌可抽，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1` };
     }
     const mine = this.s.board.flatMap((c, i) => (c && c.owner === p ? [i] : []));
     if (!mine.length) return { uid: 0, text: '沒牌可抽，也沒有可加點的牌' };
     const cell = mine[this.random(mine.length)];
     const side = SIDES.reduce((a, b) => (this.stat(cell, b) < this.stat(cell, a) ? b : a));
     this.adjust(this.s.board[cell]!, 1, [side]);
-    return { uid: this.s.board[cell]!.uid, text: `沒牌可抽，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的邊 +1` };
+    return { uid: this.s.board[cell]!.uid, text: `沒牌可抽，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的一邊 +1` };
   }
 
   /** 終盤（棋盤剩 3 格以下）的陣營加成，在己方回合開始時檢查 */
@@ -562,7 +562,7 @@ class Resolver implements SkillContext {
     if (wei && hand.length) {
       const c = lowestHand();
       this.adjust(c, 1);
-      this.useBonus(p, wei, c.uid, `手牌 ${CARD_MAP[c.defId].name} 四邊 +1`);
+      this.useBonus(p, wei, c.uid, `手牌 ${CARD_MAP[c.defId].name} 四邊各 +1`);
     }
     const shu = this.bonusOf(p, 'shu', 'full');
     if (shu) {
@@ -578,11 +578,11 @@ class Resolver implements SkillContext {
       if (mine.length) {
         const cell = mine.reduce((a, b) => (this.total(b) < this.total(a) ? b : a));
         this.adjust(this.s.board[cell]!, 1);
-        this.useBonus(p, qun, this.s.board[cell]!.uid, `場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 四邊 +1`);
+        this.useBonus(p, qun, this.s.board[cell]!.uid, `場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 四邊各 +1`);
       } else if (hand.length) {
         const c = lowestHand();
         this.adjust(c, 1);
-        this.useBonus(p, qun, c.uid, `場上沒有群雄，改為手牌 ${CARD_MAP[c.defId].name} 四邊 +1`);
+        this.useBonus(p, qun, c.uid, `場上沒有群雄，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1`);
       }
     }
   }
@@ -712,8 +712,8 @@ class Resolver implements SkillContext {
       const qun = isGeneral(def) && CARD_MAP[def.defId].faction === 'qun' ? this.bonusOf(def.owner, 'qun', 'opening') : null;
       if (qun) {
         a.def += 1;
-        this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 本次防守邊 +1`);
-        touched.push({ name: '群陣營加成', desc: '第一次被攻擊的群雄，該次防守邊 +1' });
+        this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 這次防守的邊 +1`);
+        touched.push({ name: '群陣營加成', desc: '第一次被進攻的群雄，這次防守的邊 +1' });
       }
       const lowerWins = mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
       // 集智：持有方在場時，沒有技能的敵牌可被任意攻擊翻面
@@ -728,7 +728,7 @@ class Resolver implements SkillContext {
         const theirRule = theirPairs.find(isRule);
         if (mineRule) touched.push(skillInfo(me, mineRule[0]));
         else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
-        if (rule === 'skillless') touched.push({ name: '集智', desc: '持有方在場時，沒有技能的敵牌可被任意攻擊翻面' });
+        if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
       }
@@ -816,7 +816,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   const p = s.turn;
   if (s.finished) throw new Error('遊戲已結束');
   if (s.board[move.cell]) throw new Error('這格已經有卡');
-  if (!legalCells(s).includes(move.cell)) throw new Error('受【嘲諷】影響，必須放在嘲諷者旁邊');
+  if (!legalCells(s).includes(move.cell)) throw new Error('受【嘲諷】影響，必須打在嘲諷者的相鄰格');
   const card = s.hands[p][move.handIndex];
   if (!card) throw new Error('手牌不存在');
 
@@ -838,7 +838,7 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     const n = fx.nextCardBonus;
     fx.nextCardBonus = 0;
     r.adjust(card, n);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，各邊 +${n}` });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
   }
   if (fx.silenceNextBy) {
     const forever = fx.silenceNextForever;
@@ -854,21 +854,21 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
     const wu = wuOpen ?? wuFull;
     if (wu) {
       r.adjust(card, 1);
-      r.useBonus(p, wu, card.uid, `${CARD_MAP[card.defId].name} 四邊 +1`);
+      r.useBonus(p, wu, card.uid, `${CARD_MAP[card.defId].name} 四邊各 +1`);
     }
   }
   fx.tauntBy = 0;
   if (fx.noAttackNextBy) {
     fx.noAttackNextBy = 0;
     r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能攻擊` });
+    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
   }
   if (fx.noAttackNearBy) {
     const by = fx.noAttackNearBy;
     fx.noAttackNearBy = 0;
     if (adjacentCells(move.cell).some((n) => s.board[n]?.uid === by)) {
       r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能攻擊` });
+      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
     }
   }
 

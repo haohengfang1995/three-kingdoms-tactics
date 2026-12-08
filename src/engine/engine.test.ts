@@ -1077,14 +1077,14 @@ describe('依武將分開的補案', () => {
     s = play(s, 0, 8);
     s = play(s, 0, 3);
     const [, says] = step(s, 0, 1); // 趙雲下 6 打曹操上 5
-    expect(says.some((t) => t.includes('【魏屏】：本次防守邊 +1'))).toBe(true);
+    expect(says.some((t) => t.includes('【魏屏】：這次防守的邊 +1'))).toBe(true);
   });
 
   it('保身：攻擊邊高 2 點以上時防守邊 +2', () => {
     let s = lv(createGame(['jiaxu', ...W], ['machao', ...W], 0), 0, 0, 3);
     s = play(s, 0, 4);
     const [, says] = step(s, 0, 3); // 馬超右 8 打賈詡左 4
-    expect(says.some((t) => t.includes('【保身】：本次防守邊 +2'))).toBe(true);
+    expect(says.some((t) => t.includes('【保身】：這次防守的邊 +2'))).toBe(true);
   });
 
   it('八陣：防守邊改用最高的邊', () => {
@@ -1114,7 +1114,7 @@ describe('依武將分開的補案', () => {
     s = play(s, 0, 8);
     s = play(s, 0, 4); // 名士：左方趙雲取得幕僚
     const [, says] = step(s, 0, 1);
-    expect(says.some((t) => t.includes('【四世】：本次防守邊 +1'))).toBe(true);
+    expect(says.some((t) => t.includes('【四世】：這次防守的邊 +1'))).toBe(true);
   });
 
   it('留香：被翻面時原本相鄰的友軍最弱邊 +1', () => {

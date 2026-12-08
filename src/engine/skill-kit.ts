@@ -184,7 +184,7 @@ export function firstDefense(id: string, name: string, cond: (ctx: SkillContext,
       if (!once(me, `${id}:first`)) return;
       if (!cond(ctx, a)) return;
       a.def += 1;
-      ctx.say(me, id, '本次防守邊 +1');
+      ctx.say(me, id, '這次防守的邊 +1');
     },
   };
 }
@@ -210,7 +210,7 @@ export function yeyan(id: string, n: number): SkillHandler {
       for (const f of ownersAround(ctx, cell, other(me.owner))) {
         if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
       }
-      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，各邊 -${n}`);
+      if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，四邊各 -${n}`);
     },
   };
 }

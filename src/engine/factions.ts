@@ -40,24 +40,24 @@ export function factionBonus(decklist: readonly string[]): FactionBonus | null {
 /** 效果說明，畫面與對戰紀錄共用 */
 export const BONUS_TEXT: Record<FactionBonus['faction'], Record<BonusTier, string>> = {
   wei: {
-    opening: '開局時，隨機一張手牌四邊 +1',
-    full: '終盤（棋盤剩 3 格以下）己方回合開始時，總點數最低的一張手牌四邊 +1',
+    opening: '開局時，隨機一張手牌四邊各 +1',
+    full: '終盤（棋盤剩 3 格以下）己方回合開始時，四邊總和最低的一張手牌四邊各 +1',
   },
   shu: {
     opening: '第一次有己方武將被翻面時，從牌庫抽 1 張',
     full: '終盤（棋盤剩 3 格以下）己方回合開始時，若己方場上的牌比對手少，從牌庫抽 1 張',
   },
   wu: {
-    opening: '第一張登場的吳將四邊 +1',
-    full: '己方打出最後一張手牌時，那張牌四邊 +1',
+    opening: '第一張登場的吳將四邊各 +1',
+    full: '己方打出最後一張手牌時，那張牌四邊各 +1',
   },
   qun: {
-    opening: '第一次被攻擊的群雄，該次防守邊 +1',
-    full: '終盤（棋盤剩 3 格以下）己方回合開始時，場上總點數最低的群雄四邊 +1',
+    opening: '第一次被進攻的群雄，這次防守的邊 +1',
+    full: '終盤（棋盤剩 3 格以下）己方回合開始時，場上四邊總和最低的群雄四邊各 +1',
   },
 };
 
 /** 抽牌落空時的保底說明（蜀） */
-export const DRAW_FALLBACK_TEXT = '牌庫空了或手牌已滿時，改為隨機一張手牌四邊 +1；手上也沒牌時，改為己方場上隨機一張牌最弱的邊 +1';
+export const DRAW_FALLBACK_TEXT = '牌庫空了或手牌已滿時，改為隨機一張手牌四邊各 +1；手上也沒牌時，改為己方場上隨機一張牌最弱的一邊 +1';
 
 export const bonusTitle = (b: FactionBonus) => `${FACTION_NAME[b.faction]}・${b.tier === 'opening' ? '開局' : '終盤'}`;

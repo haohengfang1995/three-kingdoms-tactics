@@ -29,3 +29,22 @@ describe('技能顯示說明', () => {
     expect(texts.filter((t) => old.test(t))).toEqual([]);
   });
 });
+
+describe('戰報用詞', () => {
+  it('技能與引擎產生的戰報文字不再出現舊說法', async () => {
+    const { readFileSync } = await import('node:fs');
+    const files = ['skills.ts', 'skills-advanced.ts', 'skill-kit.ts', 'engine.ts', 'factions.ts'];
+    const old = /入場|進場|開回合|回合收尾|身邊|身旁|周圍|出擊|攻擊|翻轉|(?<!四邊)各邊|敵牌|敵人/;
+    const bad = files.flatMap((f) =>
+      readFileSync(new URL(`./${f}`, import.meta.url), 'utf8').split('\n').flatMap((line, i) => {
+        const code = line.split(' // ')[0];
+        const t = code.trim();
+        if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return [];
+        // 只看字串內容
+        const strings = code.match(/'[^']*'|`[^`]*`/g) ?? [];
+        return strings.some((s) => old.test(s)) ? [`${f}:${i + 1} ${t}`] : [];
+      }),
+    );
+    expect(bad).toEqual([]);
+  });
+});

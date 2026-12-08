@@ -32,7 +32,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const side = sideToward(entered, cell);
       if (t.owner === me.owner || side === null) return;
       ctx.adjust(t, -1, [side]);
-      ctx.say(me, 'tiejili', `${CARD_MAP[t.defId].name} 朝向它的邊 -1`);
+      ctx.say(me, 'tiejili', `${CARD_MAP[t.defId].name} 朝向它的一邊 -1`);
     },
   },
 
@@ -80,7 +80,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
         if (wins > bestWins) { best = to; bestWins = wins; }
       }
       if (best < 0) return;
-      ctx.say(me, '1180', '移到新進場單位旁重新入場');
+      ctx.say(me, '1180', '移到新登場的牌相鄰的空格重新登場');
       return ctx.reenter(cell, best).includes(entered);
     },
   },
@@ -112,7 +112,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       let n = 0;
       for (const a of allies) if (ctx.flip(a, other(me.owner), cell)) n++;
       const got = n ? ctx.draw(me.owner, n, isQun) : 0;
-      ctx.say(me, '1966', `翻轉 ${n} 名相鄰友軍，抽 ${got} 張群雄牌`);
+      ctx.say(me, '1966', `把 ${n} 名相鄰友軍翻給對手，抽 ${got} 張群雄牌`);
     },
   },
 
@@ -140,7 +140,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const target = ctx.pick(ctx.s.hands[foe]);
       if (!target) return;
       ctx.addStatus(target, { kind: 'silence', n: 1, until: { player: foe, phase: 'end' } });
-      ctx.say(me, '1034', '封住對手一張手牌的技能到本回合結束');
+      ctx.say(me, '1034', '對手一張手牌技能失效到本回合結束');
     },
   },
 
@@ -169,7 +169,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
         c && c.owner !== me.owner && (ctx.hasStatus(c, 'muliao') || ctx.hasStatus(c, 'mulian')) ? [i] : []);
       const t = ctx.pick(targets);
       if (t === undefined) return;
-      ctx.say(me, '1154', '移除一名有幕僚的敵人，自己取得幕僚');
+      ctx.say(me, '1154', '移除一名有幕僚的敵軍，自己取得幕僚');
       ctx.leave(t);
       ctx.addStatus(me, { kind: 'muliao', n: 1 });
     },
@@ -196,7 +196,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const t = cardAt(ctx, entered)!;
       if (t.owner === me.owner || sideToward(cell, entered) === null || ctx.random(2)) return;
       const src = cardAt(ctx, ctx.pick(ctx.s.board.flatMap((c, i) => (c && c.owner === me.owner ? [i] : [])))!)!;
-      ctx.say(me, '1298', '進場的敵人變成己方單位的複製品');
+      ctx.say(me, '1298', '登場的敵軍變成己方牌的複製品');
       ctx.transform(t, src.defId, src.level);
       t.owner = me.owner;
       return true;
@@ -234,7 +234,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => !CARD_MAP[cardAt(ctx, n)!.defId].female);
       if (foes.length !== 1) return;
-      ctx.say(me, '1480', '迫使鄰敵攻擊它的友軍');
+      ctx.say(me, '1480', '迫使相鄰敵軍進攻它的友軍');
       ctx.attack(foes[0], { forcedTo: me.owner });
     },
   },
@@ -271,7 +271,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     name: '離殤',
     onTurnStart(ctx, cell) {
       const me = cardAt(ctx, cell)!;
-      ctx.say(me, '1969', '離場，己方獲得悲憤（下一張牌各邊 +2）');
+      ctx.say(me, '1969', '離場，己方獲得悲憤（下一張牌四邊各 +2）');
       ctx.s.effects[me.owner].nextCardBonus += 2;
       ctx.leave(cell);
     },
@@ -289,7 +289,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
   },
 
   // 據守1：抵抗翻面，持續到己方下一次出牌前
-  '1041': selfStatus('1041', '據守1', (_ctx, me) => ({ kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } }), '抵抗翻面到己方下次出牌前'),
+  '1041': selfStatus('1041', '據守1', (_ctx, me) => ({ kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } }), '取得據守，到己方下回合開始前不會被進攻翻面'),
 
   // 圍潰：登場時，讓四周沒有空格或友軍的敵人進入浸水
   '1176': {
@@ -329,7 +329,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       ctx.s.effects[other(me.owner)].noAttackNearBy = me.uid;
-      ctx.say(me, '1252', '對手下一張牌若放在身旁，本回合不能攻擊');
+      ctx.say(me, '1252', '對手下一張牌若打在相鄰格，本回合不能進攻');
     },
     onFlipped(ctx, cell, prevOwner) {
       const fx = ctx.s.effects[other(prevOwner)];
@@ -395,7 +395,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const hand = ctx.s.hands[me.owner];
       if (!hand.length) return;
       for (const c of hand) ctx.adjust(c, 1);
-      ctx.say(me, '1012', `己方 ${hand.length} 張手牌各邊 +1`);
+      ctx.say(me, '1012', `己方 ${hand.length} 張手牌四邊各 +1`);
     },
   },
 
@@ -407,12 +407,12 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const n = ctx.s.hands[me.owner].length;
       if (!n) return;
       ctx.adjust(me, n);
-      ctx.say(me, '1061', `依手牌 ${n} 張，各邊 +${n}`);
+      ctx.say(me, '1061', `依手牌 ${n} 張，四邊各 +${n}`);
     },
     onTurnStart(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       ctx.adjust(me, -1);
-      ctx.say(me, '1061', '回合開始，各邊 -1');
+      ctx.say(me, '1061', '回合開始，四邊各 -1');
     },
   },
 
@@ -438,7 +438,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       ctx.s.board.forEach((c, i) => {
         if (c && i !== cell && c.owner === me.owner) { ctx.adjust(c, 1); n++; }
       });
-      if (n) ctx.say(me, '1072', `場上 ${n} 張友軍各邊 +1`);
+      if (n) ctx.say(me, '1072', `場上 ${n} 張友軍四邊各 +1`);
     },
   },
 
@@ -452,7 +452,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       a.defSide = low;
       a.def = v;
       const SIDE = ['上', '右', '下', '左'];
-      ctx.say(cardAt(ctx, a.from)!, '1081', `不比 ${CARD_MAP[cardAt(ctx, a.target)!.defId].name} 朝向自己的邊，改比它最低的${SIDE[low]}邊（${v}）`);
+      ctx.say(cardAt(ctx, a.from)!, '1081', `不比 ${CARD_MAP[cardAt(ctx, a.target)!.defId].name} 朝向自己的一邊，改比它最低的${SIDE[low]}邊（${v}）`);
     },
   },
 
@@ -464,13 +464,13 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const n = ctx.s.board.filter((c, i) => c && i !== cell && c.owner === me.owner).length;
       if (!n) return;
       ctx.adjust(me, -n);
-      ctx.say(me, '1104', `場上有 ${n} 名友軍，各邊 -${n}`);
+      ctx.say(me, '1104', `場上有 ${n} 名友軍，四邊各 -${n}`);
     },
     onOtherEnter(ctx, cell, entered) {
       const me = cardAt(ctx, cell)!;
       if (cardAt(ctx, entered)!.owner !== me.owner) return;
       ctx.adjust(me, -1);
-      ctx.say(me, '1104', '友軍進場，各邊 -1');
+      ctx.say(me, '1104', '友軍登場，四邊各 -1');
     },
   },
 
@@ -522,7 +522,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       });
       if (!sides.length) return;
       ctx.adjust(me, 1, sides);
-      ctx.say(me, '1260', `劣勢時朝向敵牌的 ${sides.length} 邊各 +1`);
+      ctx.say(me, '1260', `劣勢時朝向敵軍的 ${sides.length} 邊各 +1`);
     },
   },
 
@@ -535,7 +535,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     onTurnEnd(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       if (me.marks['1265:off'] || me.marks['1265:flippedAt'] === ctx.s.turnNo + 1) return;
-      ctx.say(me, '1265', '這回合沒有翻轉敵人，倒戈');
+      ctx.say(me, '1265', '本回合沒有進攻翻面敵軍，倒戈');
       ctx.flip(cell, other(me.owner), cell);
     },
     onFlipped(ctx, cell) {
@@ -556,7 +556,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       if (!allies.length) return;
       const low = lowestTotal(ctx, allies);
       ctx.adjust(cardAt(ctx, low)!, 1, [sideToward(low, cell)!]);
-      ctx.say(me, '1321', '原陣營相鄰最弱的一張，朝向自己的邊 +1');
+      ctx.say(me, '1321', '原持有方相鄰最弱的一張，朝向自己的一邊 +1');
     },
   },
 
@@ -569,7 +569,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const foes = ownersAround(ctx, cell, other(me.owner));
       if (foes.length !== 1) return;
       ctx.adjust(me, 1, [sideToward(cell, foes[0])!]);
-      ctx.say(me, '1330', '朝向唯一相鄰敵人的邊 +1');
+      ctx.say(me, '1330', '朝向唯一相鄰敵軍的邊 +1');
     },
   },
 
@@ -579,7 +579,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
     interceptAttack(ctx, cell, a) {
       const me = cardAt(ctx, cell)!;
       if (!a.adjacent || !once(me, '1331:used')) return false;
-      ctx.say(me, '1331', '反翻攻擊者');
+      ctx.say(me, '1331', '把進攻的牌翻成己方');
       return true;
     },
     afterAttack(ctx, cell) {
@@ -594,7 +594,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       if (!entering || flipped.length !== 1) return;
       const me = cardAt(ctx, cell)!;
       ctx.adjust(me, 1, [weakestSide(ctx, cell)]);
-      ctx.say(me, '1332', '最弱的邊 +1');
+      ctx.say(me, '1332', '最弱的一邊 +1');
     },
   },
 
@@ -608,7 +608,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       const t = a.target;
       if ((mine(neighbor(t, 0)) && mine(neighbor(t, 2))) || (mine(neighbor(t, 1)) && mine(neighbor(t, 3)))) {
         a.atk += 1;
-        ctx.say(me, '1333', '夾擊，本次攻擊邊 +1');
+        ctx.say(me, '1333', '夾擊，這次進攻的邊 +1');
       }
     },
   },
@@ -625,7 +625,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       });
       if (!open.length) return;
       ctx.adjust(me, 1, [weakestSide(ctx, cell, open)]);
-      ctx.say(me, '1335', '朝向空格的最低邊 +1');
+      ctx.say(me, '1335', '朝向空格的最低一邊 +1');
     },
   },
 
@@ -682,7 +682,7 @@ const LV1_SKILLS: Record<string, SkillHandler> = {
       if (t.owner === me.owner || sideToward(cell, entered) === null) return;
       const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => n !== entered);
       if (foes.length) return;
-      ctx.say(me, '1976', '搶先攻擊');
+      ctx.say(me, '1976', '搶先進攻');
       return ctx.attack(cell, { only: entered }).includes(entered);
     },
   },

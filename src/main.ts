@@ -886,9 +886,9 @@ function startGame() {
 }
 
 const STRUCTURE_DESC: Record<string, string> = {
-  tiejili: '敵牌放到相鄰格時，那張牌朝向鐵蒺藜的邊 -1。不會主動比點。',
-  juma: '擋路用的工事，沒有其他效果。不會主動比點。',
-  daoche: '持有者每個回合結束時，對相鄰敵牌比點一次。',
+  tiejili: '敵軍從手牌打出、登場在相鄰格時，那張牌朝向鐵蒺藜的一邊 −1。不會主動進攻。',
+  juma: '擋路用的工事，沒有其他效果。不會主動進攻。',
+  daoche: '持有方回合結束時，若有相鄰敵軍，進攻一次。',
 };
 
 function describe(card: CardInstance): string {
@@ -901,11 +901,11 @@ function describe(card: CardInstance): string {
 function pendingNote(p: Player): string {
   const fx = state.effects[p];
   const notes = [
-    fx.nextCardDefects && '下一張卡會倒戈',
-    fx.silenceNextBy && '下一張卡技能失效',
-    fx.noAttackNearBy && '下一張卡放在魯肅旁會不能攻擊',
-    fx.noAttackNextBy && '下一張卡本回合不能攻擊',
-    fx.tauntBy && '下一張卡必須放在嘲諷者旁邊',
+    fx.nextCardDefects && '下一張牌會倒戈',
+    fx.silenceNextBy && '下一張牌技能失效',
+    fx.noAttackNearBy && '下一張牌若打在締約者的相鄰格，本回合不能進攻',
+    fx.noAttackNextBy && '下一張牌本回合不能進攻',
+    fx.tauntBy && '下一張牌必須打在嘲諷者的相鄰格',
   ].filter(Boolean);
   return notes.length ? `　<span class="warn">（${notes.join('；')}）</span>` : '';
 }
@@ -994,7 +994,7 @@ function renderGame() {
       }
       if (busy || state.turn !== me || selected === null) return;
       if (!legalCells(state).includes(i)) {
-        infoText = '受【嘲諷】影響，這張牌必須放在嘲諷者旁邊。';
+        infoText = '受【嘲諷】影響，這張牌必須打在嘲諷者的相鄰格。';
         renderGame();
         return;
       }
@@ -1097,13 +1097,13 @@ function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry
       const by = cardAt(e.by);
       const attacker = by ? `${whoName(e.to)}的${nameAt(e.by)}` : whoName(e.to);
       if (e.combo || !e.cmp) {
-        return { text: `${attacker} 以技能翻轉了 ${victim}`, who: e.to, kind: 'flip' };
+        return { text: `${attacker} 以技能把 ${victim} 翻面`, who: e.to, kind: 'flip' };
       }
-      return { text: `${attacker} 翻轉了 ${victim}（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
+      return { text: `${attacker} 把 ${victim} 翻面（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
     }
     case 'blocked': {
       const c = cardAt(e.cell);
-      return { text: `${c ? `${whoName(c.owner)}的` : ''}${nameAt(e.cell)} 受【${e.reason}】保護，沒有被翻轉`, who: c?.owner, kind: 'blocked' };
+      return { text: `${c ? `${whoName(c.owner)}的` : ''}${nameAt(e.cell)} 受【${e.reason}】保護，沒有被翻面`, who: c?.owner, kind: 'blocked' };
     }
     case 'skill': {
       if (e.player !== undefined) return { text: `${whoName(e.player)}${e.text}`, who: e.player, kind: 'skill' };
@@ -1128,8 +1128,8 @@ function compareText(c: FlipCompare): string {
   const facing = c.defSide === opposite(c.atkSide);
   const def = `${facing ? '' : '對方'}${SIDE_LABEL[c.defSide]}${facing ? '' : '邊'} ${fmt(c.def)}`;
   if (c.rule === 'lower') return `${atk} < ${def}，點數較低者勝${tag}`;
-  if (c.rule === 'always') return `被攻擊就會翻面${tag}`;
-  if (c.rule === 'skillless') return `沒有技能的牌可被任意翻面${tag}`;
+  if (c.rule === 'always') return `被進攻就一定會翻面${tag}`;
+  if (c.rule === 'skillless') return `沒有技能（或技能失效）的牌一定會被翻面${tag}`;
   return `${atk} > ${def}${tag}`;
 }
 
