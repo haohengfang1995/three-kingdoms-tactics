@@ -1,6 +1,7 @@
 import { CARD_MAP, CARDS } from './cards';
-import skillCatalogue from '../../docs/allskills.md?raw';
 import { CARD_SKILL_SUPPLEMENTS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import type { CatalogueSkill } from './skill-catalogue';
+import { SKILL_CATALOGUE } from './skill-catalogue.data';
 import { SKILL_TEXT } from './skill-text';
 // 有不同造型的武將在 Lv2 換圖；更高等級沿用這張圖，直到另有設定。
 import guojiaLv2Card from '../ui/assets/resource/king_ui/assets/card_m/301.png';
@@ -31,7 +32,7 @@ import type { Stats } from './types';
 /**
  * 武將 Lv1–Lv5 的點數與技能，武將一覽與對戰共用。
  *
- * Lv1 點數取自 cards.ts，技能取自 docs/allskills.md。對戰以技能的參考 ID（LevelSkill.id）
+ * Lv1 點數取自 cards.ts，技能取自 docs/allskills.md（事先轉成 skill-catalogue.data.ts，見 npm run gen:catalogue）。對戰以技能的參考 ID（LevelSkill.id）
  * 到 skills/index.ts 的技能註冊表找效果；註冊表沒有的 ID 視為未實作。
  *
  * 填寫方式：在 LEVELS 裡找到武將 id，把對應等級的 null 換成一個物件：
@@ -91,54 +92,19 @@ export interface LevelData {
 /** 每名武將 Lv2、Lv3、Lv4、Lv5 四格；null 表示尚未設定 */
 type Upgrades = [LevelData | null, LevelData | null, LevelData | null, LevelData | null];
 
-interface CatalogueCard {
-  cardId: number;
-  levels: Map<number, LevelSkill[]>;
-}
-
-/** 只讀取技能索引的顯示資料，不把它當作對戰規則。 */
-function readCatalogue(markdown: string): Map<string, CatalogueCard> {
-  const cards = new Map<string, CatalogueCard>();
-  for (const line of markdown.split(/\r?\n/)) {
-    if (!/^\| [^|]+ \| \d+ \| \d+ \|/.test(line)) continue;
-    const [, name, cardIdText, levelText, , , , , labels, explanations] =
-      line.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
-    const cardId = Number(cardIdText);
-    const level = Number(levelText);
-    if (!name || !labels || !explanations) continue;
-    const current = cards.get(name);
-    if (current && current.cardId < cardId) continue;
-    const card = current?.cardId === cardId ? current : { cardId, levels: new Map<number, LevelSkill[]>() };
-    const descriptions = explanations.split('<br>');
-    const skills = labels === '—' ? [] : labels.split('、').map((label, index) => {
-      const unknown = label.match(/🔴 ID (\d+)/);
-      if (unknown) {
-        const id = unknown[1];
-        // 原創補案只在文件記錄，畫面上不標示 ID 與「原創補案」
-        const supplement = SKILL_SUPPLEMENTS[id];
-        return supplement ? { ...supplement, id } : { id, name: '未知技能', desc: '原版效果待確認。' };
-      }
-      const desc = descriptions[index];
-      const separator = desc?.indexOf('：') ?? -1;
-      const id = label.match(/ \((\d+)\)$/)?.[1];
-      return {
-        id,
-        name: label.replace(/ \(\d+\)$/, ''),
-        // 畫面顯示依實際效果重寫的說明（skill-text.ts）；參考表原文只留在 allskills.md
-        desc: (id && SKILL_TEXT[id]) || (desc && separator >= 0 ? desc.slice(separator + 1) : '原版效果待確認。'),
-      };
-    });
-    if (!card.levels.has(level)) card.levels.set(level, skills);
-    cards.set(name, card);
+/** 參考表的技能轉成畫面用的技能：說明一律用 skill-text.ts；查不到說明的 ID 換成原創補案 */
+function toLevelSkill(k: CatalogueSkill): LevelSkill {
+  if ('unknown' in k) {
+    // 原創補案只在文件記錄，畫面上不標示 ID 與「原創補案」
+    const supplement = SKILL_SUPPLEMENTS[k.id];
+    return supplement ? { ...supplement, id: k.id } : { id: k.id, name: '未知技能', desc: '原版效果待確認。' };
   }
-  return cards;
+  return { id: k.id, name: k.name, desc: (k.id && SKILL_TEXT[k.id]) || '原版效果待確認。' };
 }
-
-const catalogue = readCatalogue(skillCatalogue);
 
 function catalogueSkills(id: string, level: number): LevelSkill[] {
   const card = CARD_MAP[id];
-  const skills = catalogue.get(card.name)?.levels.get(level) ?? [];
+  const skills = (SKILL_CATALOGUE[card.name]?.[level] ?? []).map(toLevelSkill);
   // 同一個未知 ID 在不同武將身上換成各自的補案（技能 ID 為「參考 ID-武將 id」）
   return skills.map((k) => {
     const own = k.id ? CARD_SKILL_SUPPLEMENTS[k.id]?.[id] : undefined;

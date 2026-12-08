@@ -40,7 +40,7 @@
 目前共 77 名武將（魏 19、蜀 21、吳 19、群 18）。對戰與武將一覽共用 [levels.ts](../src/engine/levels.ts) 的 `levelOf(id, level)`：
 
 - 四邊點數：Lv1 取自 [參考技能與點數表](allskills.md) 同名最低卡牌 ID 的基礎值，存在 [cards.ts](../src/engine/cards.ts)。公孫瓚不在參考表中，沿用專案原值；關興、張苞只查得到等級 5，Lv1 沿用等級 5 的點數。Lv2～Lv5 共 308 格，278 格有參考點數，另外 30 格由專案補值。
-- 技能：取自參考技能表，以參考技能 ID 識別。48 個缺乏可讀說明的參考 ID 由 [原創補案](../src/engine/level-skill-supplements.ts) 提供，詳見 [武將技能缺漏清單](character-skill-gaps.md)。該等級沒有技能的武將為白板卡。
+- 技能：取自參考技能表，以參考技能 ID 識別。網頁不直接讀 allskills.md，而是讀 `npm run gen:catalogue` 事先轉出的 [skill-catalogue.data.ts](../src/engine/skill-catalogue.data.ts)（只有各等級的技能 ID 與名稱），測試會檢查兩者一致。48 個缺乏可讀說明的參考 ID 由 [原創補案](../src/engine/level-skill-supplements.ts) 提供，詳見 [武將技能缺漏清單](character-skill-gaps.md)。該等級沒有技能的武將為白板卡。
 - 效果：以技能 ID 註冊在 [skills/](../src/engine/skills/index.ts)，依技能分類分檔。尚未實作的技能在對戰中不發動，卡面標示「未實作」。實作進度見 [對戰改版](battle-redesign.md)。
 - 等級：卡片實例帶有等級，日後由升等系統決定，玩家不能自行選擇。目前雙方一律使用 Lv1。
 - 12 位武將從 Lv2 換造型，後續等級沿用最近一次設定的圖。對戰的棋盤、手牌與牌組也會顯示高等級的卡圖與頭像。Lv2 頭像（avatar/100～109、28_1、44_1、72_1、75_1）配給同造型的武將；貂蟬 Lv2 的頭像 110 讓給祝融，改從 Lv2 卡圖裁出頭部。

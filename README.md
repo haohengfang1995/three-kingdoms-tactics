@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。
+開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。修改參考技能表 `docs/allskills.md` 後，執行 `npm run gen:catalogue` 重新產生網頁使用的技能索引。
 
 ## 目前功能
 
