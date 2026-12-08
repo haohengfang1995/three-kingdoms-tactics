@@ -189,8 +189,8 @@ export function riverWatch(id: string, name: string, all: boolean): SkillHandler
       if (!nthFlip(me, 2)) return;
       const foes = ownersAround(ctx, cell, other(prevOwner));
       const targets = all ? foes : foes.length ? [ctx.pick(foes)!] : [];
-      statusEach(ctx, targets, () => ({ kind: 'jinshui', n: 1 }));
-      if (targets.length) ctx.say(me, id, `${targets.length} 名相鄰敵軍浸水`);
+      const n = statusEach(ctx, targets, () => ({ kind: 'jinshui', n: 1 }));
+      if (n) ctx.say(me, id, `${n} 名相鄰敵軍浸水`);
     },
   };
 }

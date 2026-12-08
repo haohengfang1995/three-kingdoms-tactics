@@ -1,5 +1,5 @@
 import { neighbor, opposite, other, SIDES, sideToward } from '../board';
-import { cardAt, lowestTotal, once, oncePerTurn, ownersAround, weakestSide, type SkillHandler } from '../skill-kit';
+import { cardAt, lowestTotal, once, oncePerTurn, ownersAround, statusEach, weakestSide, type SkillHandler } from '../skill-kit';
 import { emptySides, factionAt, onEntryFlip, rally, spoils, temper, unitsOf } from './factories';
 
 /**
@@ -12,8 +12,9 @@ export const AFTER_ATTACK_SKILLS: Record<string, SkillHandler> = {
     name: '心術',
     afterAttack(ctx, cell, flipped) {
       const me = cardAt(ctx, cell)!;
-      for (const f of flipped) ctx.addStatus(cardAt(ctx, f)!, { kind: 'muliao', n: 1 });
-      if (flipped.length) ctx.say(me, '1340', `${flipped.length} 張翻過來的牌取得幕僚`);
+      // 翻過來的牌可能已經離場（緘默）或翻回去（涅槃），只給仍屬己方的
+      const n = statusEach(ctx, flipped.filter((f) => cardAt(ctx, f)?.owner === me.owner), () => ({ kind: 'muliao', n: 1 }));
+      if (n) ctx.say(me, '1340', `${n} 張翻過來的牌取得幕僚`);
     },
   },
 
@@ -152,8 +153,9 @@ export const AFTER_ATTACK_SKILLS: Record<string, SkillHandler> = {
   '1341': {
     name: '心戰',
     afterAttack(ctx, cell, flipped) {
-      for (const f of flipped) ctx.addStatus(cardAt(ctx, f)!, { kind: 'mulian', n: 1 });
-      if (flipped.length) ctx.say(cardAt(ctx, cell)!, '1341', `${flipped.length} 張翻過來的牌取得幕簾`);
+      const me = cardAt(ctx, cell)!;
+      const n = statusEach(ctx, flipped.filter((f) => cardAt(ctx, f)?.owner === me.owner), () => ({ kind: 'mulian', n: 1 }));
+      if (n) ctx.say(me, '1341', `${n} 張翻過來的牌取得幕簾`);
     },
   },
 

@@ -70,8 +70,9 @@ describe('曾經讓引擎出錯的對局', () => {
       if (s.finished) break;
       // 模擬時 AI 會試算每一種出法，有些錯誤發生在試算中，所以每一步都把所有出法跑一次
       for (const m of legalMoves(s)) applyMove(s, m);
-      const ok = legalMoves(s).some((m) => m.handIndex === handIndex && m.cell === cell);
-      s = applyMove(s, ok ? { handIndex, cell } : legalMoves(s)[0]).state;
+      // 錄下的出法必須仍然合法；引擎或亂數順序改變導致重播走偏時，這裡會失敗，提醒重新錄製
+      expect(legalMoves(s)).toContainEqual({ handIndex, cell });
+      s = applyMove(s, { handIndex, cell }).state;
     }
     for (let k = 0; k < 40 && !s.finished; k++) {
       for (const m of legalMoves(s)) applyMove(s, m);

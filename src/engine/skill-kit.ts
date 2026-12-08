@@ -173,14 +173,17 @@ export function once(card: CardInstance, key: string): boolean {
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /**
- * 讓多張牌取得狀態，回傳成功的張數。先記下是哪幾張牌再逐一處理：
+ * 讓多張牌取得狀態，回傳成功的張數。先記下是哪幾張牌與持有方再逐一處理：
  * 技能失效、浸水會觸發剛猛、剛烈等技能，途中可能有牌被翻走、移走或離場，
- * 只處理還在場上的牌，不會拿到空格或換到別張牌。
+ * 只處理還在場上、而且持有方沒有改變的牌，不會拿到空格、別張牌或換邊的牌。
  */
 export function statusEach(ctx: SkillContext, cells: readonly number[], make: () => Status): number {
-  const cards = cells.map((i) => cardAt(ctx, i)).filter((c): c is CardInstance => !!c);
+  const targets = cells.flatMap((i) => {
+    const c = cardAt(ctx, i);
+    return c ? [{ c, owner: c.owner }] : [];
+  });
   let n = 0;
-  for (const c of cards) if (ctx.s.board.includes(c) && ctx.addStatus(c, make())) n++;
+  for (const { c, owner } of targets) if (ctx.s.board.includes(c) && c.owner === owner && ctx.addStatus(c, make())) n++;
   return n;
 }
 
@@ -223,10 +226,7 @@ export function yeyan(id: string, n: number): SkillHandler {
     name: `業炎${n}`,
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
-      let hit = 0;
-      for (const f of ownersAround(ctx, cell, other(me.owner))) {
-        if (ctx.addStatus(cardAt(ctx, f)!, { kind: 'yeyan', n })) hit++;
-      }
+      const hit = statusEach(ctx, ownersAround(ctx, cell, other(me.owner)), () => ({ kind: 'yeyan', n }));
       if (hit) ctx.say(me, id, `${hit} 名相鄰敵軍中業炎，四邊各 −${n}`);
     },
   };

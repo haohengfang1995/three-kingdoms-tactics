@@ -104,9 +104,11 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       const t = ctx.pick(ownersAround(ctx, cell, other(me.owner)).filter((n) => cardAt(ctx, n)!.origin === me.owner));
       if (t === undefined) return;
+      const target = cardAt(ctx, t)!;
       ctx.say(me, '1956', '清除被奪走的友軍技能並翻回己方');
-      ctx.addStatus(cardAt(ctx, t)!, { kind: 'silence', n: 1 });
-      ctx.flip(t, me.owner, cell);
+      ctx.addStatus(target, { kind: 'silence', n: 1 });
+      // 技能失效可能觸發剛猛等技能，那張牌若已移走或換邊就不翻
+      if (cardAt(ctx, t) === target && target.owner !== me.owner) ctx.flip(t, me.owner, cell);
     },
   },
 
@@ -116,8 +118,8 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner));
-      statusEach(ctx, foes, () => ({ kind: 'silence', n: 1 }));
-      if (foes.length) ctx.say(me, '1021', `${foes.length} 名相鄰敵軍技能失效`);
+      const n = statusEach(ctx, foes, () => ({ kind: 'silence', n: 1 }));
+      if (n) ctx.say(me, '1021', `${n} 名相鄰敵軍技能失效`);
     },
   },
 
@@ -206,8 +208,8 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const allies = ownersAround(ctx, cell, me.owner);
-      for (const a of allies) ctx.addStatus(cardAt(ctx, a)!, { kind: 'muliao', n: 1 });
-      if (allies.length) ctx.say(me, '1552', `${allies.length} 名相鄰友軍取得幕僚`);
+      const n = statusEach(ctx, allies, () => ({ kind: 'muliao', n: 1 }));
+      if (n) ctx.say(me, '1552', `${n} 名相鄰友軍取得幕僚`);
     },
   },
 
@@ -750,8 +752,8 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const works = unitsOf(ctx, me.owner).filter((i) => CARD_MAP[cardAt(ctx, i)!.defId].structure);
-      for (const w of works) ctx.addStatus(cardAt(ctx, w)!, { kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } });
-      if (works.length) ctx.say(me, '1048', `${works.length} 個己方工事取得據守`);
+      const n = statusEach(ctx, works, () => ({ kind: 'jushou', n: 1, until: { player: me.owner, phase: 'start' } }));
+      if (n) ctx.say(me, '1048', `${n} 個己方工事取得據守`);
     },
   },
 

@@ -542,7 +542,8 @@ class Resolver implements SkillContext {
   /** 蜀的陣營加成：抽 1 張；抽不到時改為手牌加點，手上也沒牌時改為場上的牌加點 */
   bonusDraw(p: Player): { uid: number; text: string } {
     const [drawn] = this.drawCards(p, 1);
-    if (drawn) return { uid: drawn.uid, text: '從牌庫抽 1 張' };
+    // 抽到的牌可能馬上被典論棄掉
+    if (drawn) return { uid: drawn.uid, text: this.s.hands[p].includes(drawn) ? '從牌庫抽 1 張' : '從牌庫抽 1 張，但馬上被棄掉' };
     const hand = this.s.hands[p];
     if (hand.length) {
       const c = hand[this.random(hand.length)];

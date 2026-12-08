@@ -182,7 +182,8 @@ export const FLIPPED_SKILLS: Record<string, SkillHandler> = {
       const [drawn] = ctx.drawCards(prevOwner, 1);
       if (!drawn) return;
       // 抽到的牌可能馬上被典論棄掉；還在手上才加點
-      if (ctx.s.hands[prevOwner].includes(drawn)) ctx.adjust(drawn, 1);
+      if (!ctx.s.hands[prevOwner].includes(drawn)) return ctx.say(me, '1195-liubei', '原持有方抽 1 張，但馬上被棄掉');
+      ctx.adjust(drawn, 1);
       ctx.say(me, '1195-liubei', '原持有方抽 1 張，抽到的牌四邊各 +1');
     },
   },
