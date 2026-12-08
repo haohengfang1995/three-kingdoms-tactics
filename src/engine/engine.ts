@@ -156,11 +156,11 @@ export function createGame(deck0: DeckEntry[], deck1: DeckEntry[], first: Player
   return s;
 }
 
-/** 對局開始時已發動的陣營加成（魏開局），給畫面顯示 */
-export function openingBonusNotes(s: GameState): string[] {
+/** 對局開始時已發動的陣營加成（魏開局），給畫面顯示；nameOf 決定怎麼稱呼雙方 */
+export function openingBonusNotes(s: GameState, nameOf: (p: Player) => string = (p) => (p === 0 ? '你' : '電腦')): string[] {
   return ([0, 1] as Player[]).flatMap((p) => {
     const b = factionBonus(s.decklists[p]);
-    return b?.faction === 'wei' && b.tier === 'opening' && s.effects[p].bonusUsed ? [`${p === 0 ? '你' : '電腦'}的${FACTION_NAME.wei}陣營加成：${BONUS_TEXT.wei.opening}`] : [];
+    return b?.faction === 'wei' && b.tier === 'opening' && s.effects[p].bonusUsed ? [`${nameOf(p)}的${FACTION_NAME.wei}陣營加成：${BONUS_TEXT.wei.opening}`] : [];
   });
 }
 
