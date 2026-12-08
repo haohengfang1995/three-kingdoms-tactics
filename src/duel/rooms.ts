@@ -34,16 +34,20 @@ export function duelView(s: GameState, p: Player): GameState {
 }
 
 /**
- * 玩家 p 收到的戰報：技能說明裡的「手牌 某武將」（王佐、陣營加成等）若是 p 看不到的手牌，改成「手牌 一張牌」，
- * 避免從戰報看出對手手上有什麼。
+ * 玩家 p 收到的戰報：對手的技能說明裡提到「手牌 某武將」（王佐、陣營加成等），而那張是 p 看不到的手牌時，
+ * 改成「手牌 一張牌」，避免從戰報看出對手手上有什麼。只處理對手的效果，自己的手牌照常顯示。
  */
 export function duelEvents(s: GameState, events: GameEvent[], p: Player): GameEvent[] {
   const foe = other(p);
   const hidden = [...s.hands[foe], ...s.piles[foe]].filter((c) => !c.seenBy?.includes(p)).map((c) => CARD_MAP[c.defId].name);
   if (!hidden.length) return events;
   const names = [...new Set(hidden)].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const re = new RegExp(`手牌 (${names.join('|')})`, 'g');
-  return events.map((e) => (e.type === 'skill' ? { ...e, text: e.text.replace(re, '手牌 一張牌') } : e));
+  // 牌名後面要接空白或句尾，避免只遮到較長牌名的一部分
+  const re = new RegExp(`手牌 (${names.join('|')})(?= |$)`, 'g');
+  const all = [...s.board, ...s.hands[0], ...s.hands[1], ...s.piles[0], ...s.piles[1]];
+  /** 事件屬於哪一方：陣營加成等玩家效果看 player，技能看發動的那張牌 */
+  const ownerOf = (e: Extract<GameEvent, { type: 'skill' }>) => e.player ?? all.find((c) => c?.uid === e.uid)?.owner;
+  return events.map((e) => (e.type === 'skill' && ownerOf(e) === foe ? { ...e, text: e.text.replace(re, '手牌 一張牌') } : e));
 }
 
 /**

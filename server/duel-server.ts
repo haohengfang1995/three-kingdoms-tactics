@@ -30,7 +30,15 @@ export function duelServer(): Plugin {
       if (!httpServer) return;
       const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
       let rooms: Promise<DuelRooms> | null = null;
-      const getRooms = () => (rooms ??= server.ssrLoadModule('/src/duel/rooms.ts').then((m) => new (m.DuelRooms as typeof DuelRooms)()));
+      const getRooms = () =>
+        (rooms ??= server.ssrLoadModule('/src/duel/rooms.ts').then(
+          (m) => new (m.DuelRooms as typeof DuelRooms)(),
+          (e) => {
+            // 載入失敗（例如開發中有語法錯誤）時不要留著失敗結果，下一次連線會重新載入
+            rooms = null;
+            throw e;
+          },
+        ));
 
       httpServer.on('upgrade', (req, socket, head) => {
         if (req.url !== DUEL_PATH) return;
@@ -65,7 +73,8 @@ export function duelServer(): Plugin {
           else pending.push(msg);
         });
         ws.on('close', () => {
-          void getRooms().then((r) => r.disconnect(conn));
+          // 房間邏輯還沒載入成功時，這條連線也不可能在房間裡，不必處理
+          ready?.disconnect(conn);
         });
 
         const port = (httpServer.address() as AddressInfo | null)?.port;

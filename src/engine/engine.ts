@@ -198,7 +198,7 @@ export function cloneState(s: GameState): GameState {
     board: s.board.map((c) => (c ? cc(c) : null)),
     hands: [s.hands[0].map(cc), s.hands[1].map(cc)],
     piles: [s.piles[0].map(cc), s.piles[1].map(cc)],
-    decklists: s.decklists,
+    decklists: [[...s.decklists[0]], [...s.decklists[1]]],
     turn: s.turn,
     turnNo: s.turnNo,
     effects: [{ ...s.effects[0] }, { ...s.effects[1] }],
@@ -718,16 +718,21 @@ class Resolver implements SkillContext {
       const lowerWins = mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
       // 集智：持有方在場時，沒有技能的敵牌可被任意攻擊翻面
       const skillless = !theirs.length && this.s.board.some((c) => c?.owner === attacker && handlersOf(c).some(([, h]) => h.skilllessFall));
-      const loses = theirs.some((h) => h.alwaysFlipped || h.losesTo?.(this, a.target, a));
+      // 必定翻面：先看抖M這類無條件的，再看詐降這類有條件的；記下實際決定的技能給戰報
+      const loseBy = theirPairs.find(([, h]) => h.alwaysFlipped) ?? theirPairs.find(([, h]) => h.losesTo?.(this, a.target, a));
+      const loses = !!loseBy;
       const win = skillless || loses || (lowerWins ? a.atk < a.def : a.atk > a.def);
       if (win) {
         wins.push(a);
         const rule = skillless ? 'skillless' : loses ? 'always' : lowerWins ? 'lower' : undefined;
-        const isRule = ([, h]: [string, SkillHandler]) => (rule === 'lower' && !!h.lowerWins) || (rule === 'always' && !!(h.alwaysFlipped || h.losesTo));
-        const mineRule = handlersOf(me).find(isRule);
-        const theirRule = theirPairs.find(isRule);
-        if (mineRule) touched.push(skillInfo(me, mineRule[0]));
-        else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
+        if (rule === 'always') touched.push(skillInfo(targetCard, loseBy![0]));
+        if (rule === 'lower') {
+          const isLower = ([, h]: [string, SkillHandler]) => !!h.lowerWins;
+          const mineRule = handlersOf(me).find(isLower);
+          const theirRule = theirPairs.find(isLower);
+          if (mineRule) touched.push(skillInfo(me, mineRule[0]));
+          else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
+        }
         if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });

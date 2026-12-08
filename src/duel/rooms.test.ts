@@ -166,21 +166,49 @@ describe('好友對戰房間', () => {
   });
 });
 
+describe('好友對戰的陣營加成', () => {
+  it('雙方的陣營加成都會發動：隱藏對手牌組名單不能改到伺服器的對局資料', () => {
+    // 5 名魏將：開局時隨機一張手牌四邊 +1，雙方都要收到自己的提示
+    const wei = ['caocao', 'jiaxu', 'caoren', 'yujin', 'pangde'];
+    const deck0 = [...wei, ...CARDS.filter((c) => c.faction === 'shu').slice(0, 3).map((c) => c.id)];
+    const deck1 = [...wei, ...CARDS.filter((c) => c.faction === 'wu').slice(0, 3).map((c) => c.id)];
+    const rooms = new DuelRooms(seq());
+    const a = new FakeConn();
+    const b = new FakeConn();
+    rooms.handle(a, { t: 'create', name: '甲' });
+    rooms.handle(b, { t: 'join', code: a.last('room')!.code, name: '乙' });
+    rooms.handle(a, { t: 'ready', deck: deck0 });
+    rooms.handle(b, { t: 'ready', deck: deck1 });
+    expect(a.last('start')!.notes.join()).toContain('你的魏陣營加成');
+    expect(b.last('start')!.notes.join()).toContain('你的魏陣營加成');
+    // 各自看不到對手名單，但自己的名單還在
+    expect(a.last('start')!.view.decklists).toEqual([deck0, []]);
+    expect(b.last('start')!.view.decklists).toEqual([[], deck1]);
+  });
+});
+
 describe('好友對戰戰報', () => {
-  it('看不到的對手手牌名稱會從技能說明中遮掉，自己的手牌照常顯示', () => {
+  it('對手效果提到看不到的手牌時遮掉牌名；自己的效果照常顯示，即使對手也有同名武將', () => {
     const s = createGame(deckA, deckB, 0, 1);
     const foeCard = s.hands[1][0];
-    const myCard = s.hands[0][0];
     const name = (c: typeof foeCard) => CARDS.find((d) => d.id === c.defId)!.name;
+    const text = `手牌 ${name(foeCard)} 四邊各 +1`;
     const events = [
-      { type: 'skill' as const, uid: 1, text: `手牌 ${name(foeCard)} 各邊 +1` },
-      { type: 'skill' as const, uid: 2, text: `手牌 ${name(myCard)} 各邊 +1` },
+      { type: 'skill' as const, uid: 0, player: 1 as const, text },
+      { type: 'skill' as const, uid: 0, player: 0 as const, text },
     ];
     const seen = duelEvents(s, events, 0);
-    expect(seen[0]).toMatchObject({ text: '手牌 一張牌 各邊 +1' });
-    expect(seen[1]).toMatchObject({ text: `手牌 ${name(myCard)} 各邊 +1` });
+    expect(seen[0]).toMatchObject({ text: '手牌 一張牌 四邊各 +1' });
+    expect(seen[1]).toMatchObject({ text });
     // 被占星看見的牌不遮
     foeCard.seenBy = [0];
-    expect(duelEvents(s, events, 0)[0]).toMatchObject({ text: `手牌 ${name(foeCard)} 各邊 +1` });
+    expect(duelEvents(s, events, 0)[0]).toMatchObject({ text });
+  });
+
+  it('只遮完整的牌名，不會遮到較長牌名的一部分', () => {
+    const s = createGame(deckA, deckB, 0, 1);
+    const n = CARDS.find((d) => d.id === s.hands[1][0].defId)!.name;
+    const events = [{ type: 'skill' as const, uid: 0, player: 1 as const, text: `手牌 ${n}之子 四邊各 +1` }];
+    expect(duelEvents(s, events, 0)[0]).toMatchObject({ text: `手牌 ${n}之子 四邊各 +1` });
   });
 });

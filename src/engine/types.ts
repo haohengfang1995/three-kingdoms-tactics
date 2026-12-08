@@ -5,8 +5,6 @@ export type Player = 0 | 1;
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'none';
 export type Stats = [number, number, number, number];
 
-/** 技能類型，用於畫面顯示與文件分類 */
-
 export interface CardDef {
   id: string;
   name: string;

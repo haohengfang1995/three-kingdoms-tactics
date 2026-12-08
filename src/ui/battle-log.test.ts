@@ -17,6 +17,14 @@ describe('戰報文字', () => {
     expect(entry).toEqual({ text: `電腦打出 ${name}，放在中央`, who: 1, kind: 'move' });
   });
 
+  it('自己倒戈（沒有別的牌翻它）寫成倒戈，不寫成自己翻自己', () => {
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    const after = applyMove(s, { handIndex: 0, cell: 4 }).state;
+    after.board[4]!.owner = 1;
+    const name = CARDS.find((c) => c.id === after.board[4]!.defId)!.name;
+    expect(eventEntry({ type: 'flip', cell: 4, by: 4, combo: true, to: 1 }, s, after, who)).toEqual({ text: `${name} 倒戈到電腦這一方`, who: 1, kind: 'flip' });
+  });
+
   it('比點說明寫出實際比較的邊與點數，技能改變比較方式時附上說明', () => {
     const base: FlipCompare = { atkSide: 1, defSide: 3, atk: 8, def: 4, skills: [] };
     expect(compareText(base)).toBe('右 8 > 左 4');
