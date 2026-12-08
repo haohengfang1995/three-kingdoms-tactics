@@ -21,7 +21,7 @@
 
 ## 待設計的技能
 
-武將一覽依 [《反轉三國》參考技能表](allskills.md) 顯示各級技能。48 個無法核對效果的參考 ID 已有專案原創補案，其中 3 個 ID 依武將分開，共 62 個原創技能。若參考資料的該級沒有技能，清單顯示為空。這些補案同時用於武將一覽與對戰，對戰效果實作在 [skills.ts](../src/engine/skills.ts)。
+武將一覽依 [《反轉三國》參考技能表](allskills.md) 顯示各級技能。48 個無法核對效果的參考 ID 已有專案原創補案，其中 3 個 ID 依武將分開，共 62 個原創技能。若參考資料的該級沒有技能，清單顯示為空。這些補案同時用於武將一覽與對戰，對戰效果實作在 [skills/](../src/engine/skills/index.ts)。
 
 上表補點數的武將中，參考資料缺 Lv2～Lv5 技能的五位，於 2026-12 以原創補案補上（定義在 [levels.ts](../src/engine/levels.ts) 的 `inherit`、`caiwenjiHigh`、`zhangrenHigh`），讓他們升級後不會變成白板：
 
@@ -152,7 +152,7 @@ ID 來自 [參考技能表](allskills.md) 的未知欄位，名稱和效果由�
 
 ### 依武將分開的補案
 
-參考表在多名武將身上用了同一個未知 ID。原本這些武將共用同一個補案（合幕、整軍令、撼陣），導致曹操、諸葛亮等人到 Lv5 時技能幾乎相同。2026-12-07 改為每名武將各自的技能，配合各自的招牌技能設計。程式中的技能 ID 為「參考 ID-武將 id」，例如 `1192-caocao`，定義在 [level-skill-supplements.ts](../src/engine/level-skill-supplements.ts) 的 `CARD_SKILL_SUPPLEMENTS`，對戰效果實作在 [skills-advanced.ts](../src/engine/skills-advanced.ts)。同時把張郃的「列陣」（1435）改名為「橫陣」，避免和同一張卡上的「陣列」混淆。
+參考表在多名武將身上用了同一個未知 ID。原本這些武將共用同一個補案（合幕、整軍令、撼陣），導致曹操、諸葛亮等人到 Lv5 時技能幾乎相同。2026-12-07 改為每名武將各自的技能，配合各自的招牌技能設計。程式中的技能 ID 為「參考 ID-武將 id」，例如 `1192-caocao`，定義在 [level-skill-supplements.ts](../src/engine/level-skill-supplements.ts) 的 `CARD_SKILL_SUPPLEMENTS`，對戰效果實作在 [skills/](../src/engine/skills/index.ts)。同時把張郃的「列陣」（1435）改名為「橫陣」，避免和同一張卡上的「陣列」混淆。
 
 | 參考欄位 ID | 武將 | 原創技能 | 類型 | 原創效果 | 配合 |
 | ---: | --- | --- | --- | --- | --- |

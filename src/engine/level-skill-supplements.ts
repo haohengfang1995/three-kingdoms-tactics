@@ -3,7 +3,7 @@ export interface SkillSupplement {
   desc: string;
 }
 
-/** 以原版未知欄位的 ID 當作索引；效果為本專案原創。對戰效果實作在 skills.ts，以同一個 ID 註冊。 */
+/** 以原版未知欄位的 ID 當作索引；效果為本專案原創。對戰效果實作在 skills/ 下的分類檔，以同一個 ID 註冊。 */
 export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>>> = {
   '1001': { name: '回袖', desc: '登場時，若己方上一張打出的牌還在場上且仍屬己方，那張牌最弱的一邊 +1。' },
   '1056': { name: '留衛', desc: '第一次被翻面後，相鄰且仍屬原持有方的牌中，四邊總和最低的一張四邊各 +1，到該方下回合開始為止。只發動一次。' },
@@ -54,7 +54,7 @@ export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>
 
 /**
  * 依武將分開的補案：參考表在多名武將身上用了同一個未知 ID，這裡讓每名武將各有自己的技能。
- * 對戰的技能 ID 為「參考 ID-武將 id」（例如 1192-caocao），在 skills-advanced.ts 以同一個 ID 註冊。
+ * 對戰的技能 ID 為「參考 ID-武將 id」（例如 1192-caocao），在 skills/ 下的分類檔以同一個 ID 註冊。
  */
 export const CARD_SKILL_SUPPLEMENTS: Readonly<Record<string, Readonly<Record<string, SkillSupplement>>>> = {
   '1192': {

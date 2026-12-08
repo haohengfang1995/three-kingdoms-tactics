@@ -34,7 +34,7 @@ describe('技能顯示說明', () => {
 describe('戰報用詞', () => {
   it('技能與引擎產生的戰報文字不再出現舊說法', async () => {
     const { readFileSync } = await import('node:fs');
-    const files = ['skills.ts', 'skills-advanced.ts', 'skill-kit.ts', 'engine.ts', 'factions.ts'];
+    const files = ['skills/enter.ts', 'skills/attack.ts', 'skills/after-attack.ts', 'skills/defense.ts', 'skills/flipped.ts', 'skills/turn.ts', 'skills/others-enter.ts', 'skills/others-flipped.ts', 'skills/board-events.ts', 'skills/passive.ts', 'skills/factories.ts', 'skill-kit.ts', 'engine.ts', 'factions.ts'];
     const old = /入場|進場|開回合|回合收尾|身邊|身旁|周圍|出擊|攻擊|翻轉|(?<!四邊)各邊|敵牌|敵人|[\u4e00-\u9fff ]-(\d|\$\{)/;
     const bad = files.flatMap((f) =>
       readFileSync(new URL(`./${f}`, import.meta.url), 'utf8').split('\n').flatMap((line, i) => {

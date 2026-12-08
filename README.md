@@ -32,7 +32,7 @@ npm run dev
 | 好友對戰的房間面板與連線 | [src/ui/duel-session.ts](src/ui/duel-session.ts) |
 | 武將名稱、陣營與 Lv1 點數 | [src/engine/cards.ts](src/engine/cards.ts) |
 | 結算流程、翻牌與計分 | [src/engine/engine.ts](src/engine/engine.ts) |
-| 技能效果（以參考技能 ID 註冊） | [src/engine/skills.ts](src/engine/skills.ts)（Lv1）、[src/engine/skills-advanced.ts](src/engine/skills-advanced.ts)（Lv2～Lv5）、[src/engine/skill-kit.ts](src/engine/skill-kit.ts)（共用型別與工具） |
+| 技能效果（以參考技能 ID 註冊，依分類分檔） | [src/engine/skills/](src/engine/skills/index.ts)（`enter.ts`、`defense.ts` 等；同系列技能的產生函式在 `factories.ts`）、[src/engine/skill-kit.ts](src/engine/skill-kit.ts)（共用型別與工具） |
 | 技能顯示說明（依實際效果重寫，取代參考原文） | [src/engine/skill-text.ts](src/engine/skill-text.ts) |
 | 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
@@ -44,7 +44,7 @@ npm run dev
 
 ## 參考資料與素材
 
-《反轉三國》是這個 side project 的參考作品。文件中引用的版本、卡牌數值與技能紀錄屬於研究資料。武將一覽會讀取其中的技能摘要，48 個缺乏可讀說明的參考 ID 則由本專案提供原創補案（畫面上不標示）。對戰會讀取同一份技能資料，但效果須在 `skills.ts` 實作後才會發動。
+《反轉三國》是這個 side project 的參考作品。文件中引用的版本、卡牌數值與技能紀錄屬於研究資料。武將一覽會讀取其中的技能摘要，48 個缺乏可讀說明的參考 ID 則由本專案提供原創補案（畫面上不標示）。對戰會讀取同一份技能資料，但效果須在 `src/engine/skills/` 實作後才會發動。
 
 目前原型使用的本機圖片包含來自參考作品的素材。程式、介面與專案規則由本專案獨立實作。參考素材的來源與授權需與專案的原創程式分開辨識。
 

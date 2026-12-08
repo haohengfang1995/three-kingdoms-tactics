@@ -15,7 +15,7 @@ export interface CardDef {
   female?: boolean;
   /**
    * 工事（鐵蒺藜等器械）：由技能放上棋盤，佔格、有持有者、可被比點翻面換邊，
-   * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills.ts）。
+   * 但不是武將：不計分、不會主動比點，也不能編進牌組。值為工事自帶的效果 ID（見 skills/passive.ts）。
    */
   structure?: string;
   /** NPC 武將（士兵）：沒有技能、不能升級或突破，牌組可放多張，不在收藏中 */

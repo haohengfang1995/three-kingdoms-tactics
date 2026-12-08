@@ -41,7 +41,7 @@
 
 - 四邊點數：Lv1 取自 [參考技能與點數表](allskills.md) 同名最低卡牌 ID 的基礎值，存在 [cards.ts](../src/engine/cards.ts)。公孫瓚不在參考表中，沿用專案原值；關興、張苞只查得到等級 5，Lv1 沿用等級 5 的點數。Lv2～Lv5 共 308 格，278 格有參考點數，另外 30 格由專案補值。
 - 技能：取自參考技能表，以參考技能 ID 識別。48 個缺乏可讀說明的參考 ID 由 [原創補案](../src/engine/level-skill-supplements.ts) 提供，詳見 [武將技能缺漏清單](character-skill-gaps.md)。該等級沒有技能的武將為白板卡。
-- 效果：以技能 ID 註冊在 [skills.ts](../src/engine/skills.ts)。尚未實作的技能在對戰中不發動，卡面標示「未實作」。實作進度見 [對戰改版](battle-redesign.md)。
+- 效果：以技能 ID 註冊在 [skills/](../src/engine/skills/index.ts)，依技能分類分檔。尚未實作的技能在對戰中不發動，卡面標示「未實作」。實作進度見 [對戰改版](battle-redesign.md)。
 - 等級：卡片實例帶有等級，日後由升等系統決定，玩家不能自行選擇。目前雙方一律使用 Lv1。
 - 12 位武將從 Lv2 換造型，後續等級沿用最近一次設定的圖。對戰的棋盤、手牌與牌組也會顯示高等級的卡圖與頭像。Lv2 頭像（avatar/100～109、28_1、44_1、72_1、75_1）配給同造型的武將；貂蟬 Lv2 的頭像 110 讓給祝融，改從 Lv2 卡圖裁出頭部。
 - 原本沒有頭像的武將（2026-12-07）：關興 avatar/106、張苞 100、祝融 110、文醜 103、蔡文姬 76。公孫瓚卡圖用 card_m/109，頭像從卡圖裁出。沒有頭像時一律從卡圖自動裁出頭部。
@@ -96,7 +96,7 @@
 
 ## 程式架構
 - `src/engine/engine.ts`：純 TypeScript 對戰規則，負責結算流程、翻牌與計分。
-- `src/engine/skills.ts`、`src/engine/skills-advanced.ts`：以參考技能 ID 註冊的技能效果（Lv1／Lv2～Lv5）；共用型別與工具在 `src/engine/skill-kit.ts`。
+- `src/engine/skills/`：以參考技能 ID 註冊的技能效果，依技能分類分檔（2026-12-08 起；原本依開發批次分成 skills.ts 與 skills-advanced.ts）。同系列技能的產生函式在 `factories.ts`，共用型別與工具在 `src/engine/skill-kit.ts`。
 - `src/engine/board.ts`：棋盤幾何（相鄰、方向）。
 - `src/engine/ai.ts`：Alpha-Beta 搜尋，逐步加深並限制思考時間。簡單＝看 1 步加上隨機，普通＝最多看 2 步、1 秒，困難＝最多看 3 步（剩 6 格以下時嘗試算到終局）、2 秒。時間到就採用最後一層完整算完的結果，第一層一定會算完。
 - `src/profile/profile.ts`：玩家個人檔案（收藏、等級、突破調整、牌組、金幣、進度），目前存在瀏覽器本機。

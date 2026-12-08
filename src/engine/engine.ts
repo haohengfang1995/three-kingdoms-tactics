@@ -7,7 +7,7 @@ import type { CardInstance, DeckEntry, FlipCompare, GameEvent, GameState, Move, 
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
- * 卡片的點數與技能依等級從 levels.ts 的 levelOf(id, level) 取得，技能效果見 skills.ts。
+ * 卡片的點數與技能依等級從 levels.ts 的 levelOf(id, level) 取得，技能效果見 skills/（依分類分檔）。
  *
  * 一步的結算順序：
  *   1. 出牌玩家的回合開始：到期狀態移除、業炎回復、回合開始技能

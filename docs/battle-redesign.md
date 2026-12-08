@@ -54,7 +54,7 @@
 
 ## 技能覆蓋率
 
-Lv1 共使用 62 個技能 ID，第 5 批完成時已全部實作。全部等級共 284 個技能 ID，第 6 批完成時已全部實作（`npm test` 會輸出兩種覆蓋率）。Lv2～Lv5 的技能寫在 [skills-advanced.ts](../src/engine/skills-advanced.ts)。
+Lv1 共使用 62 個技能 ID，第 5 批完成時已全部實作。全部等級共 284 個技能 ID，第 6 批完成時已全部實作（`npm test` 會輸出兩種覆蓋率）。Lv2～Lv5 的技能寫在 [skills/](../src/engine/skills/index.ts)。
 
 | 狀態 | 技能 |
 | --- | --- |

@@ -2,7 +2,7 @@ import { CARD_MAP } from './cards';
 import { adjacentCells, other, SIDES } from './board';
 import type { CardInstance, Faction, GameState, Player, Side, Stats, Status, StatusKind } from './types';
 
-/* 技能共用的型別與小工具：skills.ts（Lv1）與 skills-advanced.ts（Lv2～Lv5）都從這裡取用。 */
+/* 技能共用的型別與小工具：skills/ 下的分類檔與 factories.ts 都從這裡取用。 */
 
 /** 一次比點的資料 */
 export interface Attack {

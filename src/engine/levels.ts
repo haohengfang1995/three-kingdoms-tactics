@@ -32,7 +32,7 @@ import type { Stats } from './types';
  * 武將 Lv1–Lv5 的點數與技能，武將一覽與對戰共用。
  *
  * Lv1 點數取自 cards.ts，技能取自 docs/allskills.md。對戰以技能的參考 ID（LevelSkill.id）
- * 到 skills.ts 的技能註冊表找效果；註冊表沒有的 ID 視為未實作。
+ * 到 skills/index.ts 的技能註冊表找效果；註冊表沒有的 ID 視為未實作。
  *
  * 填寫方式：在 LEVELS 裡找到武將 id，把對應等級的 null 換成一個物件：
  *
