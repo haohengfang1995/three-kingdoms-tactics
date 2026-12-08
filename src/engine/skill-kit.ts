@@ -54,6 +54,8 @@ export interface SkillContext {
   transform(card: CardInstance, defId: string, level: number): void;
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
+  /** 同 draw，但回傳實際抽到的牌（抽牌會觸發其他技能，例如典論棄牌，所以不能用手牌最後一張去猜） */
+  drawCards(player: Player, n: number, filter?: (card: CardInstance) => boolean): CardInstance[];
   /** 把場上的牌移到空格並重新入場（登場技能與登場比點）；to 等於 from 時原地重新入場。回傳翻轉的格子 */
   reenter(from: number, to: number): number[];
   /** 把場上的牌移到空格；嚴整在場或目標有牌時失敗 */
@@ -169,6 +171,18 @@ export function once(card: CardInstance, key: string): boolean {
 }
 /** 戰報用的帶號數字：+2、−1（減號用全形 −，和技能說明一致） */
 export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/**
+ * 讓多張牌取得狀態，回傳成功的張數。先記下是哪幾張牌再逐一處理：
+ * 技能失效、浸水會觸發剛猛、剛烈等技能，途中可能有牌被翻走、移走或離場，
+ * 只處理還在場上的牌，不會拿到空格或換到別張牌。
+ */
+export function statusEach(ctx: SkillContext, cells: readonly number[], make: () => Status): number {
+  const cards = cells.map((i) => cardAt(ctx, i)).filter((c): c is CardInstance => !!c);
+  let n = 0;
+  for (const c of cards) if (ctx.s.board.includes(c) && ctx.addStatus(c, make())) n++;
+  return n;
+}
 
 /** 每回合一次；回傳 true 表示本回合還沒用過 */
 export function oncePerTurn(ctx: SkillContext, card: CardInstance, key: string): boolean {

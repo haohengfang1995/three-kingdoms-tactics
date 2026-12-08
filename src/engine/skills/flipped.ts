@@ -1,6 +1,6 @@
 import { CARD_MAP } from '../cards';
 import { sideToward } from '../board';
-import { cardAt, lowestTotal, once, ownersAround, weakestSide, type SkillHandler } from '../skill-kit';
+import { cardAt, lowestTotal, once, ownersAround, statusEach, weakestSide, type SkillHandler } from '../skill-kit';
 import { bind, deathMark, hardened, legacy, nthFlip, resign, riverWatch, tyranny, unitsOf } from './factories';
 
 /**
@@ -113,7 +113,7 @@ export const FLIPPED_SKILLS: Record<string, SkillHandler> = {
     onFlipped(ctx, cell, prevOwner) {
       const me = cardAt(ctx, cell)!;
       if (!once(me, '1210:done')) return;
-      for (const a of unitsOf(ctx, prevOwner)) ctx.addStatus(cardAt(ctx, a)!, { kind: 'silence', n: 1, until: { player: ctx.s.turn, phase: 'end' } });
+      statusEach(ctx, unitsOf(ctx, prevOwner), () => ({ kind: 'silence', n: 1, until: { player: ctx.s.turn, phase: 'end' } }));
       ctx.say(me, '1210', '原持有方全體友軍技能失效到本回合結束');
     },
   },
@@ -179,9 +179,10 @@ export const FLIPPED_SKILLS: Record<string, SkillHandler> = {
     name: '託孤',
     onFlipped(ctx, cell, prevOwner) {
       const me = cardAt(ctx, cell)!;
-      if (!ctx.draw(prevOwner, 1)) return;
-      const hand = ctx.s.hands[prevOwner];
-      ctx.adjust(hand[hand.length - 1], 1);
+      const [drawn] = ctx.drawCards(prevOwner, 1);
+      if (!drawn) return;
+      // 抽到的牌可能馬上被典論棄掉；還在手上才加點
+      if (ctx.s.hands[prevOwner].includes(drawn)) ctx.adjust(drawn, 1);
       ctx.say(me, '1195-liubei', '原持有方抽 1 張，抽到的牌四邊各 +1');
     },
   },

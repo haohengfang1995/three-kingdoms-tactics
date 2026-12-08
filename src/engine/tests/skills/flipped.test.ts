@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardStat, createGame, handStat, hasStatus, makeCard, skillIdsOf } from '../../engine';
+import { applyMove, boardStat, createGame, handStat, hasStatus, makeCard, skillIdsOf } from '../../engine';
 import { lv, owner, play, stats, sum, W } from '../helpers';
 
 /* 技能分類「被翻面」的技能（對應 src/engine/skills/flipped.ts） */
@@ -84,5 +84,21 @@ describe('被翻面', () => {
     s = play(s, 0, 3); // 馬超右 8 翻龐德左 2
     expect(owner(s, 4)).toBe(1);
     expect(boardStat(s, 3, 1)).toBe(6);
+  });
+});
+
+describe('被翻面：抽牌後馬上被棄掉', () => {
+  it('託孤抽到的牌被對手的典論棄掉時，不會出錯，也不會替別張牌加點', () => {
+    // 劉備（Lv5 託孤）在左上，曹丕（Lv5 典論）在右下；己方沒有手牌、牌庫剩 1 張
+    const s = createGame(['zhaoyun'], ['machao'], 1);
+    s.hands[0] = [];
+    s.piles[0] = [makeCard('zhaoyun', 0)];
+    s.board[0] = makeCard('liubei', 0, 5);
+    s.board[8] = makeCard('caopi', 1, 5);
+    // 馬超（左 8）打在上方，翻掉劉備（右 6）
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 1 });
+    expect(state.board[0]!.owner).toBe(1);
+    expect(events.some((e) => e.type === 'discard' && e.player === 0)).toBe(true);
+    expect(state.hands[0]).toEqual([]);
   });
 });

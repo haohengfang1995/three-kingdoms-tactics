@@ -1,6 +1,6 @@
 import { CARD_MAP } from '../cards';
 import { adjacentCells, neighbor, other, SIDES, sideToward } from '../board';
-import { cardAt, firstDefense, once, oncePerTurn, ownersAround, signed, type Attack, type SkillContext, type SkillHandler } from '../skill-kit';
+import { cardAt, firstDefense, once, oncePerTurn, ownersAround, signed, statusEach, type Attack, type SkillContext, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side, Status, StatusKind } from '../types';
 
 /**
@@ -63,8 +63,7 @@ export function grant(id: string, name: string, status: StatusKind | ((me: CardI
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const st = typeof status === 'string' ? { kind: status, n: 1 } : status(me);
-      let n = 0;
-      for (const t of targets(ctx, cell)) if (ctx.addStatus(cardAt(ctx, t)!, st)) n++;
+      const n = statusEach(ctx, targets(ctx, cell), () => ({ ...st }));
       if (n) ctx.say(me, id, `${n} ${text}`);
     },
   };
@@ -173,11 +172,9 @@ export function jiangbiao(id: string, n: number): SkillHandler {
     onTurnStart(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const pool = unitsOf(ctx, other(me.owner));
-      let hit = 0;
-      for (let k = 0; k < n && pool.length; k++) {
-        const t = pool.splice(ctx.random(pool.length), 1)[0];
-        if (ctx.addStatus(cardAt(ctx, t)!, { kind: 'jinshui', n: 1, until: { player: me.owner, phase: 'end' } })) hit++;
-      }
+      const picked: number[] = [];
+      for (let k = 0; k < n && pool.length; k++) picked.push(pool.splice(ctx.random(pool.length), 1)[0]);
+      const hit = statusEach(ctx, picked, () => ({ kind: 'jinshui', n: 1, until: { player: me.owner, phase: 'end' } }));
       if (hit) ctx.say(me, id, `${hit} 名敵軍浸水到回合結束`);
     },
   };
@@ -192,7 +189,7 @@ export function riverWatch(id: string, name: string, all: boolean): SkillHandler
       if (!nthFlip(me, 2)) return;
       const foes = ownersAround(ctx, cell, other(prevOwner));
       const targets = all ? foes : foes.length ? [ctx.pick(foes)!] : [];
-      for (const t of targets) ctx.addStatus(cardAt(ctx, t)!, { kind: 'jinshui', n: 1 });
+      statusEach(ctx, targets, () => ({ kind: 'jinshui', n: 1 }));
       if (targets.length) ctx.say(me, id, `${targets.length} 名相鄰敵軍浸水`);
     },
   };

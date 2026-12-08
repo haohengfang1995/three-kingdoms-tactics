@@ -428,22 +428,28 @@ class Resolver implements SkillContext {
 
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number {
+    return this.drawCards(player, n, filter).length;
+  }
+
+  /** 抽牌並回傳抽到的牌。抽完會觸發國士、典論等技能，手牌可能又被棄掉，所以呼叫端要用回傳的牌，不要用手牌最後一張 */
+  drawCards(player: Player, n: number, filter?: (card: CardInstance) => boolean): CardInstance[] {
     const pile = this.s.piles[player];
-    let count = 0;
-    if (this.drawBlocked(player)) return 0;
-    while (count < n && this.s.hands[player].length < HAND_LIMIT) {
+    const drawn: CardInstance[] = [];
+    if (this.drawBlocked(player)) return drawn;
+    while (drawn.length < n && this.s.hands[player].length < HAND_LIMIT) {
       const i = filter ? pile.findIndex(filter) : 0;
       if (i < 0 || i >= pile.length) break;
       const [card] = pile.splice(i, 1);
       card.owner = player;
       this.s.hands[player].push(card);
-      count++;
+      drawn.push(card);
     }
-    if (count) {
+    if (drawn.length) {
+      const count = drawn.length;
       this.events.push({ type: 'draw', player, count });
       for (let i = 0; i < 9; i++) this.each(i, (h) => h.onCardsDrawn?.(this, i, player, count));
     }
-    return count;
+    return drawn;
   }
 
   /** 把場上的牌移到空格並重新入場：登場技能與登場比點。回傳翻轉的格子 */
@@ -535,10 +541,8 @@ class Resolver implements SkillContext {
 
   /** 蜀的陣營加成：抽 1 張；抽不到時改為手牌加點，手上也沒牌時改為場上的牌加點 */
   bonusDraw(p: Player): { uid: number; text: string } {
-    if (this.draw(p, 1)) {
-      const hand = this.s.hands[p];
-      return { uid: hand[hand.length - 1].uid, text: '從牌庫抽 1 張' };
-    }
+    const [drawn] = this.drawCards(p, 1);
+    if (drawn) return { uid: drawn.uid, text: '從牌庫抽 1 張' };
     const hand = this.s.hands[p];
     if (hand.length) {
       const c = hand[this.random(hand.length)];

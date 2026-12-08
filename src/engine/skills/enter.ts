@@ -1,6 +1,6 @@
 import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
-import { cardAt, lowestTotal, once, ownersAround, selfStatus, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
+import { cardAt, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
 import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
 
@@ -116,7 +116,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner));
-      for (const f of foes) ctx.addStatus(cardAt(ctx, f)!, { kind: 'silence', n: 1 });
+      statusEach(ctx, foes, () => ({ kind: 'silence', n: 1 }));
       if (foes.length) ctx.say(me, '1021', `${foes.length} 名相鄰敵軍技能失效`);
     },
   },
