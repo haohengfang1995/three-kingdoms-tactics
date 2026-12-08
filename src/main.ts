@@ -11,9 +11,12 @@ import { CARD_ART, PORTRAITS } from './ui/portraits';
 import { applyBreakthrough, BREAKTHROUGH_COST, breakthroughProblem, buyBreakthrough, canClaimDaily, claimDaily, DAILY_GOLD, TUNE_RANGE, tuneInfo, upgradeCard, upgradeCost } from './profile/economy';
 import { CHAPTERS, clearStage, deckLabel, entryOf, isCleared, isUnlocked, nextStage, STAGE_MAP, STAGES, type ClearResult, type Stage } from './profile/stages';
 import { levelArtOf, levelOf, MAX_LEVEL, type LevelSkill } from './engine/levels';
+import { DuelClient } from './duel/client';
+import { duelDeckProblem, DUEL_LEVEL, NAME_MAX, type EndReason, type ServerMsg } from './duel/protocol';
 
-const HUMAN: Player = 0;
-const AI: Player = 1;
+/** 畫面上的「我方」與「對手」：對電腦時固定是 0 和 1，好友對戰時依伺服器分配的座位 */
+let me: Player = 0;
+let foe: Player = 1;
 
 const app = document.getElementById('app')!;
 
@@ -60,7 +63,7 @@ function cardHtml(card: CardInstance, values: number[], extraClass = '', cardArt
     const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
     return `<span class="v v${sd} ${cls}">${values[sd] === 10 ? 'A' : values[sd]}</span>`;
   }).join('');
-  return `<div class="card owner-${card.owner} ${def.structure ? 'structure' : `fac-${def.faction}`} ${extraClass}" data-uid="${card.uid}">
+  return `<div class="card owner-${card.owner === me ? 0 : 1} ${def.structure ? 'structure' : `fac-${def.faction}`} ${extraClass}" data-uid="${card.uid}">
     ${v}
     ${portraitHtml(card, def.name, cardArt, portraitOverride)}
     <div class="name">${def.name}${card.token ? '（分身）' : ''}</div>
@@ -82,13 +85,18 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  * stage：關卡模式，依序挑戰 1-1～6-9，首次破關有獎勵。
  * practice：練習模式，只能用自己擁有的武將與士兵，沒有獎勵。
  * dev：開發者模式（只在 npm run dev 時出現），可用全部武將並自由設定等級，方便測試高等級技能。
+ * duel：好友對戰（見 docs/friend-duel.md），全部武將一律 Lv5，與個人檔案隔離，對手是同一個 Wi-Fi 下的真人。
  */
-type Mode = 'stage' | 'practice' | 'dev';
-const MODE_LABEL: Record<Mode, string> = { stage: '關卡', practice: '練習', dev: '開發者' };
+type Mode = 'stage' | 'practice' | 'dev' | 'duel';
+const MODE_LABEL: Record<Mode, string> = { stage: '關卡', practice: '練習', dev: '開發者', duel: '好友對戰' };
 const DEV = import.meta.env.DEV;
 const store = new LocalProfileStore();
 let profile = store.load();
-let mode: Mode = ((m) => (m === 'practice' || (DEV && m === 'dev') ? m : 'stage'))(localGet('mode'));
+/** 網址帶著好友對戰房號（#/duel/房號）時，直接切到好友對戰並準備加入 */
+let duelJoinCode = location.hash.match(/^#\/duel\/([A-Za-z0-9]{6})$/)?.[1]?.toUpperCase() ?? null;
+let mode: Mode = duelJoinCode ? 'duel' : ((m) => (m === 'practice' || m === 'duel' || (DEV && m === 'dev') ? m : 'stage'))(localGet('mode'));
+/** 用全部武將的模式（開發者、好友對戰） */
+const allCardsMode = () => mode === 'dev' || mode === 'duel';
 /** 關卡模式選中的關卡：預設為下一個該打的關卡 */
 let stageId = nextStage(profile)?.id ?? STAGES[STAGES.length - 1].id;
 /** 開發者模式的全體等級：雙方武將都用這個等級；個別武將可在詳情中另外指定（devLevels） */
@@ -110,15 +118,22 @@ function loadJson<T>(k: string, fallback: T): T {
 /** 這名武將在目前模式下的等級與突破調整 */
 function levelFor(id: string): number {
   if (CARD_MAP[id]?.npc) return 1;
+  if (mode === 'duel') return DUEL_LEVEL;
   return mode === 'dev' ? devLevels[id] ?? devLevel : profile.collection[id]?.level ?? 1;
 }
 function tuneFor(id: string): Stats | undefined {
-  return mode !== 'dev' ? profile.collection[id]?.tune : undefined;
+  return allCardsMode() ? undefined : profile.collection[id]?.tune;
 }
 /** 列表中可選的武將：關卡與練習模式只有擁有的 */
-const rosterCards = () => (mode === 'dev' ? CARDS : CARDS.filter((c) => profile.collection[c.id]));
+const rosterCards = () => (allCardsMode() ? CARDS : CARDS.filter((c) => profile.collection[c.id]));
 
 function saveDeck() {
+  if (mode === 'duel') {
+    localSet('duelDeck', JSON.stringify(chosen));
+    // 準備後改了牌組就取消準備，要重新按準備才會用新牌組
+    if (duelReady()) duel?.client.send({ t: 'unready' });
+    return;
+  }
   if (mode === 'dev') {
     localSet('devDeck', JSON.stringify(chosen));
     return;
@@ -134,9 +149,11 @@ function battleDeck(): DeckEntry[] {
 }
 
 function switchMode(m: Mode) {
+  if (mode === 'duel' && m !== 'duel') leaveDuel();
   mode = m;
   localSet('mode', m);
   chosen = loadDeck();
+  rosterOpen = chosen.length < DECK_SIZE;
 }
 
 function localGet(k: string): string | null {
@@ -146,6 +163,10 @@ function localSet(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* ignore */ }
 }
 function loadDeck(): string[] {
+  if (mode === 'duel') {
+    const d = loadJson<unknown>('duelDeck', []);
+    return Array.isArray(d) ? [...new Set(d.filter((id) => CARDS.some((c) => c.id === id)))].slice(0, DECK_SIZE) : [];
+  }
   if (mode !== 'dev') return [...activeDeck(profile).cards];
   const d = ((x) => (Array.isArray(x) ? x.map((id) => (id === 'jianu' ? SOLDIER : id)) : x))(loadJson<unknown>('devDeck', []));
   if (Array.isArray(d) && d.every((id) => id === SOLDIER || CARDS.some((c) => c.id === id))) return d.slice(0, DECK_SIZE);
@@ -161,7 +182,7 @@ let factionFilter: FactionFilter = 'all';
 
 /** 畫面用的假卡：帶上目前模式下的等級與突破調整 */
 function fakeCard(id: string, level = levelFor(id)): CardInstance {
-  const card: CardInstance = { uid: 0, defId: id, level, owner: HUMAN, origin: HUMAN, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
+  const card: CardInstance = { uid: 0, defId: id, level, owner: me, origin: me, mods: [0, 0, 0, 0], placedAt: -1, flipped: 0, marks: {}, statuses: [] };
   const tune = tuneFor(id);
   if (tune?.some((v) => v)) card.tune = tune;
   return card;
@@ -276,7 +297,7 @@ function detailHtml(id: string): string {
         <thead><tr><th></th><th>上</th><th>右</th><th>下</th><th>左</th><th>總和</th><th>技能</th></tr></thead>
         <tbody>${table}</tbody>
       </table></div>
-      <p class="battle-note">${mode === 'dev' ? `開發者模式：對戰使用 Lv${levelFor(id)}。` : `你的${def.name}目前是 Lv${levelFor(id)}，對戰使用這個等級。`}</p>
+      <p class="battle-note">${mode === 'duel' ? `好友對戰：一律使用 Lv${DUEL_LEVEL}。` : mode === 'dev' ? `開發者模式：對戰使用 Lv${levelFor(id)}。` : `你的${def.name}目前是 Lv${levelFor(id)}，對戰使用這個等級。`}</p>
       ${growthHtml(id)}
       ${mode === 'dev' ? `<button class="ghost detail-pick" id="detail-setlv" ${levelFor(id) === lv ? 'disabled' : ''}>對戰改用 Lv${lv}</button>` : ''}
       <button class="primary detail-pick" id="detail-pick" data-id="${id}" ${full ? 'disabled' : ''}>${on ? '移出陣容' : full ? '陣容已滿' : '加入陣容'}</button>
@@ -287,7 +308,7 @@ function detailHtml(id: string): string {
 /** 詳情下方的養成區：升級，Lv5 時改為突破。開發者模式與沒有擁有的武將不顯示 */
 function growthHtml(id: string): string {
   const owned = profile.collection[id];
-  if (mode === 'dev' || !owned) return '';
+  if (allCardsMode() || !owned) return '';
   const msg = detailMsg ? `<p class="growth-msg">${esc(detailMsg)}</p>` : '';
   const info = tuneInfo(profile, id);
   if (!info) {
@@ -399,15 +420,18 @@ function renderMenu() {
 
   const filters: [FactionFilter, string][] = [['all', '全部'], ['wei', '魏'], ['shu', '蜀'], ['wu', '吳'], ['qun', '群']];
   const owned = rosterCards();
-  const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...PLAYER_NPCS].map(rosterRow).join('');
-  const problem = chosen.length < DECK_SIZE ? `還差 ${DECK_SIZE - chosen.length} 名` : mode !== 'dev' ? deckProblem(profile, chosen) : null;
-  const modeTabs = `<div class="seg mode-tabs">${(DEV ? ['stage', 'practice', 'dev'] as Mode[] : ['stage', 'practice'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${MODE_LABEL[m]}</button>`).join('')}</div>`;
+  const list = [...owned.filter((d) => factionFilter === 'all' || d.faction === factionFilter), ...(mode === 'duel' ? [] : PLAYER_NPCS)].map(rosterRow).join('');
+  const problem = chosen.length < DECK_SIZE
+    ? `還差 ${DECK_SIZE - chosen.length} 名`
+    : mode === 'duel' ? duelDeckProblem(chosen) : mode !== 'dev' ? deckProblem(profile, chosen) : null;
+  const modeTabs = `<div class="seg mode-tabs">${(DEV ? ['stage', 'practice', 'dev', 'duel'] as Mode[] : ['stage', 'practice', 'duel'] as Mode[]).map((m) => `<button data-mode="${m}" class="${m === mode ? 'on' : ''}">${MODE_LABEL[m]}</button>`).join('')}</div>`;
   const stage = STAGE_MAP[stageId];
-  const info = mode !== 'dev'
+  const info = mode === 'duel' ? duelPanel() : mode !== 'dev'
     ? `<p class="profile-bar">${esc(profile.name)} · 金幣 <b>${profile.gold}</b> · 收藏 <b>${owned.length}</b> / ${CARDS.length}${canClaimDaily(profile) ? ` <button class="ghost small" id="daily">領取每日金幣 +${DAILY_GOLD}</button>` : ''}</p>`
     : `<div class="profile-bar dev-level">全體等級（雙方）：<span class="seg">${[1, 2, 3, 4, 5].map((l) => `<button data-devlv="${l}" class="${l === devLevel ? 'on' : ''}">Lv${l}</button>`).join('')}</span>
         ${Object.keys(devLevels).length ? `<small>另有 ${Object.keys(devLevels).length} 名武將個別指定等級，點等級按鈕會清除</small>` : ''}</div>`;
 
+  screen = 'menu';
   app.innerHTML = `
     <div class="menu">
       <header class="title">
@@ -417,19 +441,19 @@ function renderMenu() {
       ${modeTabs}
       ${info}
       <section class="rules">
-        <p>每人帶 8 名武將（不足時可放「士兵」補位），開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。對手的牌組名單公開，手牌看不到。牌組有 5 名以上同陣營武將時有<b>陣營加成</b>，8 名全同陣營則換成另一種加成。</p>
+        <p>每人帶 8 名武將${mode === 'duel' ? `（好友對戰不能重複，一律 Lv${DUEL_LEVEL}）` : '（不足時可放「士兵」補位）'}，開局隨機拿 5 張當手牌，其餘 3 張是牌庫，只能靠技能抽。雙方輪流把武將放進 3×3 棋盤，新放下的卡會和上下左右的敵卡比點數，<b>點數較大就把對方翻成自己的</b>。棋盤填滿或雙方都沒牌可出時，場上自己的卡加上手上剩的卡，比較多的一方獲勝。${mode === 'duel' ? '對手的牌組名單和手牌都看不到。' : '對手的牌組名單公開，手牌看不到。'}牌組有 5 名以上同陣營武將時有<b>陣營加成</b>，8 名全同陣營則換成另一種加成。</p>
       </section>
-      ${mode === 'stage' ? stagePanel() : `<div class="toolbar">
+      ${mode === 'stage' ? stagePanel() : mode === 'duel' ? '' : `<div class="toolbar">
         <div class="seg">
           ${(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => `<button data-diff="${d}" class="${d === difficulty ? 'on' : ''}">${{ easy: '簡單', normal: '普通', hard: '困難' }[d]}</button>`).join('')}
         </div>
       </div>`}
-      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE ? '<button class="ghost small" id="fill-soldier">以士兵補滿</button>' : ''}</p>
+      <p class="count">我的陣容（<b>${chosen.length}</b> / ${DECK_SIZE}）${chosen.length ? '<span class="hint">點卡片可移除</span>' : ''}${chosen.length < DECK_SIZE && mode !== 'duel' ? '<button class="ghost small" id="fill-soldier">以士兵補滿</button>' : ''}</p>
       ${bonusLine()}
       <div class="deck">${slots}</div>
       <div class="roster ${rosterOpen ? 'open' : ''}">
         <button class="roster-toggle" id="roster-toggle" aria-expanded="${rosterOpen}">
-          <span>${mode !== 'dev' ? '我的武將' : '武將一覽'} <small>（${owned.length} 名）</small></span><span class="caret">▾</span>
+          <span>${allCardsMode() ? '武將一覽' : '我的武將'} <small>（${owned.length} 名）</small></span><span class="caret">▾</span>
         </button>
         ${rosterOpen ? `
         <div class="roster-panel">
@@ -439,7 +463,7 @@ function renderMenu() {
       </div>
       ${detailId ? detailHtml(detailId) : ''}
       <div class="start-bar">
-        <button class="primary" id="start" ${problem ? 'disabled' : ''}>${problem ?? (mode === 'stage' ? `挑戰 ${stage.id}` : '出陣')}</button>
+        ${mode === 'duel' ? duelStartButton(problem) : `<button class="primary" id="start" ${problem ? 'disabled' : ''}>${problem ?? (mode === 'stage' ? `挑戰 ${stage.id}` : '出陣')}</button>`}
       </div>
     </div>`;
 
@@ -519,10 +543,11 @@ function renderMenu() {
     rosterOpen = !rosterOpen;
     rerender();
   });
-  app.querySelector('#start')!.addEventListener('click', () => {
+  app.querySelector('#start')?.addEventListener('click', () => {
     saveDeck();
     startGame();
   });
+  if (mode === 'duel') bindDuelPanel(rerender);
 }
 
 function bindDetail(rerender: () => void) {
@@ -584,6 +609,224 @@ function bindDetail(rerender: () => void) {
   });
 }
 
+// ───────── 好友對戰：房間 ─────────
+/** 目前顯示的畫面：伺服器訊息依此決定要重畫哪一個 */
+let screen: 'menu' | 'game' = 'menu';
+interface DuelSession {
+  client: DuelClient;
+  /** 伺服器所在電腦的區網位址（host:port），產生給朋友的連結用 */
+  hosts: string[];
+  room: Extract<ServerMsg, { t: 'room' }> | null;
+  error: string;
+}
+let duel: DuelSession | null = null;
+let duelName = localGet('duelName') ?? '';
+/** 這局好友對戰的結束資訊；lost 表示和伺服器的連線中斷 */
+let duelEnd: { winner: Player | null; reason: EndReason | 'lost' } | null = null;
+let duelFoeName = '';
+
+function ensureDuel(): DuelSession {
+  duel ??= { client: new DuelClient(onDuelMessage, onDuelClose), hosts: [], room: null, error: '' };
+  return duel;
+}
+
+const duelReady = () => !!duel?.room?.seats[duel.room.seat]?.ready;
+
+function clearDuelHash() {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+}
+
+/** 離開房間並關閉連線（伺服器把斷線當成離開） */
+function leaveDuel() {
+  duel?.client.close();
+  duel = null;
+  duelJoinCode = null;
+  duelEnd = null;
+  clearDuelHash();
+}
+
+function refreshMenu() {
+  const y = window.scrollY;
+  renderMenu();
+  window.scrollTo(0, y);
+}
+
+/** 給朋友的連結：自己用 localhost 開的時候換成區網位址，朋友才連得到 */
+function duelLink(code: string): string {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const origin = local && duel?.hosts[0] ? `${location.protocol}//${duel.hosts[0]}` : location.origin;
+  return `${origin}${location.pathname}#/duel/${code}`;
+}
+
+function duelPanel(): string {
+  const d = duel;
+  const err = d?.error ? `<p class="duel-error">${esc(d.error)}</p>` : '';
+  const room = d?.room;
+  if (!room) {
+    const action = duelJoinCode
+      ? `<button class="primary small" id="duel-join">加入房間 ${duelJoinCode}</button><button class="ghost small" id="duel-create">改為建立新房間</button>`
+      : '<button class="primary small" id="duel-create">建立房間</button>';
+    return `<section class="duel-panel">
+      <div class="duel-row"><label>暱稱 <input id="duel-name" maxlength="${NAME_MAX}" value="${esc(duelName)}" placeholder="對手會看到這個名字" /></label>${action}</div>
+      <p class="duel-note">建立房間後把連結傳給同一個 Wi-Fi 下的朋友。全部武將一律 Lv${DUEL_LEVEL}，不影響金幣、戰績與收藏。</p>
+      ${err}
+    </section>`;
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const seats = room.seats.map((st, i) => {
+    if (!st) return '<li class="waiting">等待朋友加入…</li>';
+    const you = i === room.seat ? '（你）' : '';
+    return `<li><b>${esc(st.name)}</b>${you}<span class="ready ${st.ready ? 'on' : ''}">${st.ready ? '已準備' : '未準備'}</span></li>`;
+  }).join('');
+  return `<section class="duel-panel">
+    <div class="duel-row">房號 <b class="duel-code">${room.code}</b>
+      <input id="duel-link" readonly value="${esc(duelLink(room.code))}" />
+      <button class="ghost small" id="duel-copy">複製連結</button>
+      <button class="ghost small" id="duel-leave">離開房間</button>
+    </div>
+    ${local && !d.hosts.length ? '<p class="duel-error">找不到這台電腦的區網位址，朋友可能連不進來。請確認已連上 Wi-Fi。</p>' : ''}
+    <ul class="duel-seats">${seats}</ul>
+    <p class="duel-note">雙方都按「準備」後開打，先後攻隨機。準備後再改牌組會自動取消準備。</p>
+    ${err}
+  </section>`;
+}
+
+function duelStartButton(problem: string | null): string {
+  if (!duel?.room) return '<button class="primary" disabled>先建立或加入房間</button>';
+  if (duelReady()) return '<button class="ghost" id="duel-unready">取消準備（等待對方準備）</button>';
+  return `<button class="primary" id="duel-ready" ${problem ? 'disabled' : ''}>${problem ?? '準備'}</button>`;
+}
+
+function bindDuelPanel(rerender: () => void) {
+  const input = app.querySelector<HTMLInputElement>('#duel-name');
+  input?.addEventListener('input', () => {
+    duelName = input.value;
+    localSet('duelName', duelName.trim());
+  });
+  const named = () => {
+    if (duelName.trim()) return true;
+    ensureDuel().error = '請先輸入暱稱';
+    rerender();
+    return false;
+  };
+  app.querySelector('#duel-create')?.addEventListener('click', () => {
+    if (!named()) return;
+    duelJoinCode = null;
+    ensureDuel().client.send({ t: 'create', name: duelName });
+  });
+  app.querySelector('#duel-join')?.addEventListener('click', () => {
+    if (!named() || !duelJoinCode) return;
+    ensureDuel().client.send({ t: 'join', code: duelJoinCode, name: duelName });
+  });
+  app.querySelector('#duel-copy')?.addEventListener('click', (e) => {
+    const link = app.querySelector<HTMLInputElement>('#duel-link')!;
+    const btn = e.currentTarget as HTMLButtonElement;
+    const done = () => { btn.textContent = '已複製'; };
+    // 用區網 IP 開的 http 網頁沒有 clipboard API，改用選取後複製
+    if (navigator.clipboard && window.isSecureContext) void navigator.clipboard.writeText(link.value).then(done);
+    else {
+      link.select();
+      document.execCommand('copy');
+      done();
+    }
+  });
+  app.querySelector('#duel-leave')?.addEventListener('click', () => {
+    leaveDuel();
+    rerender();
+  });
+  app.querySelector('#duel-ready')?.addEventListener('click', () => {
+    saveDeck();
+    duel?.client.send({ t: 'ready', deck: chosen });
+  });
+  app.querySelector('#duel-unready')?.addEventListener('click', () => duel?.client.send({ t: 'unready' }));
+}
+
+function onDuelMessage(msg: ServerMsg) {
+  const d = duel;
+  if (!d) return;
+  switch (msg.t) {
+    case 'hello':
+      d.hosts = msg.hosts;
+      if (screen === 'menu') refreshMenu();
+      return;
+    case 'room':
+      d.room = msg;
+      d.error = '';
+      duelJoinCode = null;
+      if (location.hash !== `#/duel/${msg.code}`) history.replaceState(null, '', `#/duel/${msg.code}`);
+      if (screen === 'menu' && mode === 'duel') refreshMenu();
+      return;
+    case 'start':
+      return startDuelGame(msg.seat, msg.view, msg.notes);
+    case 'update':
+      showMove(state, msg.view, msg.events);
+      busy = false;
+      return renderGame();
+    case 'end':
+      duelEnd = { winner: msg.winner, reason: msg.reason };
+      busy = false;
+      if (msg.reason === 'left') {
+        d.room = null;
+        clearDuelHash();
+      }
+      return screen === 'game' ? renderGame() : refreshMenu();
+    case 'error':
+      if (screen === 'game') {
+        infoText = esc(msg.message);
+        busy = false;
+        return renderGame();
+      }
+      d.error = msg.message;
+      return refreshMenu();
+  }
+}
+
+function onDuelClose() {
+  const d = duel;
+  if (!d) return;
+  d.room = null;
+  clearDuelHash();
+  if (screen === 'game' && !duelEnd) {
+    duelEnd = { winner: null, reason: 'lost' };
+    busy = false;
+    return renderGame();
+  }
+  d.error = '和伺服器的連線中斷了（伺服器可能已關閉）';
+  if (screen === 'menu') refreshMenu();
+}
+
+function startDuelGame(seat: Player, view: GameState, notes: string[]) {
+  gameId++;
+  me = seat;
+  foe = other(seat);
+  battleStage = null;
+  settled = null;
+  duelEnd = null;
+  duelFoeName = duel?.room?.seats[foe]?.name ?? '對手';
+  state = view;
+  selected = null;
+  busy = false;
+  aiPreview = null;
+  logLines = [
+    { text: state.turn === me ? '對局開始，你先攻。' : `對局開始，${duelFoeName}先攻。`, kind: 'note' },
+    ...notes.map((text): LogEntry => ({ text, kind: 'skill' })),
+  ];
+  infoText = state.turn === me ? '點選手牌，再點棋盤空格出牌。' : `等待 ${esc(duelFoeName)} 出牌。`;
+  clearAnim();
+  renderGame();
+}
+
+/** 好友對戰中回到房間（選將畫面），可以換牌組再準備 */
+function backToRoom() {
+  gameId++;
+  busy = false;
+  duelEnd = null;
+  me = 0;
+  foe = 1;
+  renderMenu();
+  window.scrollTo(0, 0);
+}
+
 // ───────── 對戰畫面 ─────────
 let state: GameState;
 let selected: number | null = null;
@@ -614,6 +857,9 @@ function leaveGame() {
 
 function startGame() {
   gameId++;
+  me = 0;
+  foe = 1;
+  duelEnd = null;
   const first = (Math.random() < 0.5 ? 0 : 1) as Player;
   battleStage = mode === 'stage' ? STAGE_MAP[stageId] : null;
   settled = null;
@@ -621,13 +867,13 @@ function startGame() {
   selected = null;
   busy = false;
   logLines = [
-    { text: first === HUMAN ? '對局開始，你先攻。' : '對局開始，電腦先攻。', kind: 'note' },
+    { text: first === me ? '對局開始，你先攻。' : '對局開始，電腦先攻。', kind: 'note' },
     ...openingBonusNotes(state).map((text): LogEntry => ({ text, kind: 'skill' })),
   ];
   infoText = '點選手牌，再點棋盤空格出牌。';
   anim = { flipped: new Set(), blocked: new Set() };
   renderGame();
-  if (state.turn === AI) aiTurn();
+  if (state.turn === foe) aiTurn();
 }
 
 const STRUCTURE_DESC: Record<string, string> = {
@@ -656,26 +902,27 @@ function pendingNote(p: Player): string {
 }
 
 function handRow(p: Player): string {
-  return viewFor(state, HUMAN).hands[p]
+  return viewFor(state, me).hands[p]
     .map((c, i) => {
       if (c.hidden) {
-        const cls = p === AI && aiPreview === i ? 'selected' : '';
+        const cls = p === foe && aiPreview === i ? 'selected' : '';
         return `<button class="slot hand-${p}" data-hand="${i}" data-p="${p}"><div class="card back owner-${p} ${cls}"><span>?</span></div></button>`;
       }
       const vals = SIDES.map((sd) => handStat(c, sd));
-      const cls = [p === HUMAN && selected === i ? 'selected' : '', p === AI && aiPreview === i ? 'selected' : ''].join(' ');
+      const cls = [p === me && selected === i ? 'selected' : '', p === foe && aiPreview === i ? 'selected' : ''].join(' ');
       return `<button class="slot hand-${p}" data-hand="${i}" data-p="${p}">${cardHtml(c, vals, cls)}</button>`;
     })
     .join('');
 }
 
 function renderGame() {
-  const s0 = score(state, HUMAN);
-  const s1 = score(state, AI);
+  screen = 'game';
+  const s0 = score(state, me);
+  const s1 = score(state, foe);
   const cells = state.board
     .map((c, i) => {
       if (!c) {
-        const can = !busy && state.turn === HUMAN && selected !== null && legalCells(state).includes(i);
+        const can = !busy && state.turn === me && selected !== null && legalCells(state).includes(i);
         return `<button class="cell ${can ? 'target' : ''}" data-cell="${i}"></button>`;
       }
       const vals = SIDES.map((sd) => boardStat(state, i, sd));
@@ -684,37 +931,43 @@ function renderGame() {
     })
     .join('');
 
-  const turnLabel = state.finished ? '對局結束' : state.turn === HUMAN ? '你的回合' : '電腦思考中…';
+  const isDuel = mode === 'duel';
+  const over = state.finished || !!duelEnd;
+  const turnLabel = over ? '對局結束' : state.turn === me ? '你的回合' : isDuel ? `${esc(duelFoeName)} 出牌中…` : '電腦思考中…';
 
   app.innerHTML = `
     <div class="game">
       <div class="bar top">
-        <button class="ghost small" id="back">← 選將</button>
-        <details class="decklist"><summary>電腦的牌組</summary>${state.decklists[AI].map((id) => CARD_MAP[id].name).join('、')}</details>
-        <span class="who ai">電腦 <b>${s1}</b><small>牌庫 ${state.piles[AI].length}</small></span>
+        <button class="ghost small" id="back">${isDuel ? (over ? '← 房間' : '投降') : '← 選將'}</button>
+        ${isDuel ? '' : `<details class="decklist"><summary>電腦的牌組</summary>${state.decklists[foe].map((id) => CARD_MAP[id].name).join('、')}</details>`}
+        <span class="who ai">${esc(foeLabel())} <b>${s1}</b><small>牌庫 ${state.piles[foe].length}</small></span>
       </div>
-      <div class="hand ai-hand">${handRow(AI)}</div>
-      <div class="turn ${state.turn === HUMAN ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(HUMAN)}</div>
+      <div class="hand ai-hand">${handRow(foe)}</div>
+      <div class="turn ${state.turn === me ? 'mine' : 'theirs'}">${turnLabel}${pendingNote(me)}</div>
       <div class="board">${cells}</div>
       <div class="info">${infoText}</div>
-      <div class="hand my-hand">${handRow(HUMAN)}</div>
+      <div class="hand my-hand">${handRow(me)}</div>
       <div class="bar bottom">
-        <span class="who me">你 <b>${s0}</b><small>牌庫 ${state.piles[HUMAN].length}</small></span>
+        <span class="who me">你 <b>${s0}</b><small>牌庫 ${state.piles[me].length}</small></span>
       </div>
       ${battleLogHtml()}
-      ${state.finished ? resultOverlay(s0, s1) : ''}
+      ${over ? resultOverlay(s0, s1) : ''}
     </div>`;
 
   const logEl = app.querySelector('#battle-log');
   if (logEl) logEl.scrollTop = logEl.scrollHeight;
-  app.querySelector('#back')!.addEventListener('click', leaveGame);
+  app.querySelector('#back')!.addEventListener('click', () => {
+    if (!isDuel) return leaveGame();
+    if (over) return backToRoom();
+    if (confirm('確定要投降嗎？對方會獲勝。')) duel?.client.send({ t: 'surrender' });
+  });
   app.querySelectorAll<HTMLButtonElement>('.slot').forEach((b) =>
     b.addEventListener('click', () => {
       const i = Number(b.dataset.hand);
       const p = Number(b.dataset.p) as Player;
-      const card = viewFor(state, HUMAN).hands[p][i];
+      const card = viewFor(state, me).hands[p][i];
       infoText = card.hidden ? '對手的手牌，看不到內容。' : describe(card);
-      if (p === HUMAN && !busy && state.turn === HUMAN) selected = selected === i ? null : i;
+      if (p === me && !busy && state.turn === me) selected = selected === i ? null : i;
       clearAnim();
       renderGame();
     }),
@@ -729,7 +982,7 @@ function renderGame() {
         renderGame();
         return;
       }
-      if (busy || state.turn !== HUMAN || selected === null) return;
+      if (busy || state.turn !== me || selected === null) return;
       if (!legalCells(state).includes(i)) {
         infoText = '受【嘲諷】影響，這張牌必須放在嘲諷者旁邊。';
         renderGame();
@@ -745,6 +998,11 @@ function renderGame() {
   });
   app.querySelector('#next-stage')?.addEventListener('click', startGame);
   app.querySelector('#menu')?.addEventListener('click', leaveGame);
+  app.querySelector('#duel-again')?.addEventListener('click', backToRoom);
+  app.querySelector('#duel-exit')?.addEventListener('click', () => {
+    leaveDuel();
+    backToRoom();
+  });
 }
 
 function clearAnim() {
@@ -753,7 +1011,7 @@ function clearAnim() {
 
 /** 對局結束：關卡局獲勝時記錄破關並發放首次破關獎勵 */
 function settle() {
-  const win = score(state, HUMAN) > score(state, AI);
+  const win = score(state, me) > score(state, foe);
   settled = { win };
   if (!battleStage || !win) return;
   settled.reward = clearStage(profile, battleStage.id);
@@ -771,7 +1029,24 @@ function rewardHtml(r: ClearResult): string {
   return `<p class="reward">${lines.join('<br>')}</p>`;
 }
 
+function duelResultOverlay(s0: number, s1: number): string {
+  const end = duelEnd;
+  const winner = end ? end.winner : s0 > s1 ? me : s1 > s0 ? foe : null;
+  const r = end?.reason === 'lost' ? ['斷', 'draw'] : winner === null ? ['和', 'draw'] : winner === me ? ['勝', 'win'] : ['敗', 'lose'];
+  const name = esc(duelFoeName);
+  const why = !end ? '' : end.reason === 'surrender' ? (winner === me ? `${name} 投降了` : '你投降了') : end.reason === 'left' ? `${name} 離開了房間` : end.reason === 'lost' ? '和伺服器的連線中斷了' : '';
+  const again = duel?.room && end && end.reason !== 'left' && end.reason !== 'lost';
+  return `<div class="overlay"><div class="result ${r[1]}">
+    <p class="stage-tag">好友對戰</p>
+    <div class="big">${r[0]}</div>
+    <p>你 ${s0} : ${s1} ${name}</p>
+    ${why ? `<p class="reward">${why}</p>` : ''}
+    <div class="row">${again ? '<button class="primary" id="duel-again">再來一局</button>' : ''}<button class="${again ? 'ghost' : 'primary'}" id="duel-exit">離開房間</button></div>
+  </div></div>`;
+}
+
 function resultOverlay(s0: number, s1: number): string {
+  if (mode === 'duel') return duelResultOverlay(s0, s1);
   const r = s0 > s1 ? ['勝', 'win'] : s0 < s1 ? ['敗', 'lose'] : ['和', 'draw'];
   const st = battleStage;
   const next = st && settled?.win ? nextStage(profile) : null;
@@ -788,7 +1063,8 @@ function resultOverlay(s0: number, s1: number): string {
 }
 
 const CELL_NAME = ['左上', '上方', '右上', '左方', '中央', '右方', '左下', '下方', '右下'];
-const whoName = (p: Player) => (p === HUMAN ? '你' : '電腦');
+const foeLabel = () => (mode === 'duel' ? duelFoeName : '電腦');
+const whoName = (p: Player) => (p === me ? '你' : foeLabel());
 
 /** 把一個事件寫成戰報；翻轉會附上比點的邊與點數，點數沒有比較大卻翻面時註明是技能造成的 */
 function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry | null {
@@ -802,7 +1078,8 @@ function eventEntry(e: GameEvent, before: GameState, after: GameState): LogEntry
   switch (e.type) {
     case 'place': {
       const c = before.hands[e.player].find((h) => h.uid === e.uid);
-      return { text: `${whoName(e.player)}打出 ${c ? CARD_MAP[c.defId].name : nameAt(e.cell)}，放在${CELL_NAME[e.cell]}`, who: e.player, kind: 'move' };
+      // 好友對戰中對手的手牌是看不到內容的牌，改用棋盤上的牌名
+      return { text: `${whoName(e.player)}打出 ${c && !c.hidden ? CARD_MAP[c.defId].name : nameAt(e.cell)}，放在${CELL_NAME[e.cell]}`, who: e.player, kind: 'move' };
     }
     case 'flip': {
       const loser = other(e.to);
@@ -849,18 +1126,35 @@ function compareText(c: FlipCompare): string {
 /** 戰報面板：寬螢幕時在棋盤右側，窄螢幕時在畫面下方 */
 function battleLogHtml(): string {
   const rows = logLines
-    .map((l) => `<li class="${l.kind ?? ''} ${l.who === undefined ? '' : l.who === HUMAN ? 'me' : 'ai'}">${esc(l.text)}</li>`)
+    .map((l) => `<li class="${l.kind ?? ''} ${l.who === undefined ? '' : l.who === me ? 'me' : 'ai'}">${esc(l.text)}</li>`)
     .join('');
   return `<aside class="battle-log"><h4>戰報</h4><ol id="battle-log">${rows}</ol></aside>`;
 }
 
 function doMove(handIndex: number, cell: number) {
-  const before = state;
+  if (mode === 'duel') {
+    // 好友對戰由伺服器結算，等伺服器送回更新
+    busy = true;
+    selected = null;
+    infoText = '出牌中…';
+    renderGame();
+    duel?.client.send({ t: 'move', handIndex, cell });
+    return;
+  }
   const { state: next, events } = applyMove(state, { handIndex, cell });
+  showMove(state, next, events);
+  if (state.finished && !settled) settle();
+  renderGame();
+  if (!state.finished && state.turn === foe) aiTurn();
+}
+
+/** 把一步的結果套到畫面：更新局面、動畫與戰報 */
+function showMove(before: GameState, next: GameState, events: GameEvent[]) {
   state = next;
   selected = null;
   aiPreview = null;
-  anim = { placed: cell, flipped: new Set(), blocked: new Set() };
+  const placed = events.find((e) => e.type === 'place');
+  anim = { placed: placed?.type === 'place' ? placed.cell : undefined, flipped: new Set(), blocked: new Set() };
   for (const e of events) {
     if (e.type === 'flip') anim.flipped.add(e.cell);
     if (e.type === 'blocked') anim.blocked.add(e.cell);
@@ -869,9 +1163,6 @@ function doMove(handIndex: number, cell: number) {
   logLines.push(...entries);
   const texts = entries.map((l) => l.text);
   infoText = esc(texts.slice(1).join('；') || texts[0] || '');
-  if (state.finished && !settled) settle();
-  renderGame();
-  if (!state.finished && state.turn === AI) aiTurn();
 }
 
 function aiTurn() {

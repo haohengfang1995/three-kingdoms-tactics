@@ -1,6 +1,7 @@
 import { other } from '../engine/board';
 import { applyMove, createGame, openingBonusNotes, score, viewFor } from '../engine/engine';
-import type { GameState, Player } from '../engine/types';
+import { CARD_MAP } from '../engine/cards';
+import type { GameEvent, GameState, Player } from '../engine/types';
 import { cleanName, duelDeckProblem, DUEL_LEVEL, type ClientMsg, type EndReason, type SeatInfo, type ServerMsg } from './protocol';
 
 /** 一條連線：伺服器只需要能送訊息給它 */
@@ -30,6 +31,19 @@ export function duelView(s: GameState, p: Player): GameState {
   const v = viewFor(s, p);
   v.decklists[other(p)] = [];
   return v;
+}
+
+/**
+ * 玩家 p 收到的戰報：技能說明裡的「手牌 某武將」（王佐、陣營加成等）若是 p 看不到的手牌，改成「手牌 一張牌」，
+ * 避免從戰報看出對手手上有什麼。
+ */
+export function duelEvents(s: GameState, events: GameEvent[], p: Player): GameEvent[] {
+  const foe = other(p);
+  const hidden = [...s.hands[foe], ...s.piles[foe]].filter((c) => !c.seenBy?.includes(p)).map((c) => CARD_MAP[c.defId].name);
+  if (!hidden.length) return events;
+  const names = [...new Set(hidden)].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`手牌 (${names.join('|')})`, 'g');
+  return events.map((e) => (e.type === 'skill' ? { ...e, text: e.text.replace(re, '手牌 一張牌') } : e));
 }
 
 /**
@@ -100,7 +114,7 @@ export class DuelRooms {
         }
         const room = at.room;
         room.state = result.state;
-        for (const p of PLAYERS) room.seats[p]!.conn.send({ t: 'update', view: duelView(result.state, p), events: result.events });
+        for (const p of PLAYERS) room.seats[p]!.conn.send({ t: 'update', view: duelView(result.state, p), events: duelEvents(result.state, result.events, p) });
         if (result.state.finished) {
           const [a, b] = [score(result.state, 0), score(result.state, 1)];
           this.end(room, a > b ? 0 : b > a ? 1 : null, 'score');

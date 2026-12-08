@@ -100,6 +100,20 @@ button:disabled { opacity: 0.4; cursor: default; }
 .dev-level { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .dev-level small { opacity: 0.75; }
 #fill-soldier { margin-left: 8px; }
+/* 好友對戰的房間面板 */
+.duel-panel { background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 10px 14px; margin: 4px 0 10px; font-size: 0.88rem; line-height: 1.6; }
+.duel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.duel-panel input { background: var(--bg); color: var(--paper); border: 1px solid #5a4d3a; border-radius: 6px; padding: 4px 8px; font: inherit; }
+.duel-panel label input { margin-left: 4px; width: 12em; }
+#duel-link { flex: 1; min-width: 16em; font-size: 0.8rem; }
+.duel-code { font-family: var(--serif); font-size: 1.15rem; letter-spacing: 0.12em; color: var(--gold); }
+.duel-seats { list-style: none; margin: 8px 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.duel-seats li { background: rgba(0, 0, 0, 0.25); border-radius: 6px; padding: 4px 10px; }
+.duel-seats li.waiting { opacity: 0.6; }
+.duel-seats .ready { margin-left: 8px; font-size: 0.75rem; opacity: 0.6; }
+.duel-seats .ready.on { color: #9fe0a0; opacity: 1; }
+.duel-note { margin: 4px 0 0; opacity: 0.75; font-size: 0.8rem; }
+.duel-error { margin: 4px 0 0; color: #ff9a8a; }
 .structure .seal { background: #6b6152; }
 .card.structure { filter: saturate(0.6); }
 

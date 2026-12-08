@@ -33,7 +33,6 @@ export type ServerMsg =
   | { t: 'update'; view: GameState; events: GameEvent[] }
   /** winner 為 null 表示平手 */
   | { t: 'end'; winner: Player | null; reason: EndReason }
-  | { t: 'closed'; reason: string }
   | { t: 'error'; message: string };
 
 const GENERALS = new Set<unknown>(CARDS.map((c) => c.id));

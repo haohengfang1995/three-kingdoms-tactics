@@ -3,7 +3,8 @@ import { CARDS } from '../engine/cards';
 import { legalMoves } from '../engine/engine';
 import type { GameState, Player } from '../engine/types';
 import { duelDeckProblem, type ServerMsg } from './protocol';
-import { DuelRooms, type Conn } from './rooms';
+import { duelEvents, DuelRooms, type Conn } from './rooms';
+import { createGame } from '../engine/engine';
 
 class FakeConn implements Conn {
   msgs: ServerMsg[] = [];
@@ -162,5 +163,24 @@ describe('好友對戰房間', () => {
     rooms.handle(b, { t: 'ready', deck: deckB });
     expect(a.last('start')).toBeUndefined();
     expect(a.last('room')!.seats.map((s) => s?.ready)).toEqual([false, true]);
+  });
+});
+
+describe('好友對戰戰報', () => {
+  it('看不到的對手手牌名稱會從技能說明中遮掉，自己的手牌照常顯示', () => {
+    const s = createGame(deckA, deckB, 0, 1);
+    const foeCard = s.hands[1][0];
+    const myCard = s.hands[0][0];
+    const name = (c: typeof foeCard) => CARDS.find((d) => d.id === c.defId)!.name;
+    const events = [
+      { type: 'skill' as const, uid: 1, text: `手牌 ${name(foeCard)} 各邊 +1` },
+      { type: 'skill' as const, uid: 2, text: `手牌 ${name(myCard)} 各邊 +1` },
+    ];
+    const seen = duelEvents(s, events, 0);
+    expect(seen[0]).toMatchObject({ text: '手牌 一張牌 各邊 +1' });
+    expect(seen[1]).toMatchObject({ text: `手牌 ${name(myCard)} 各邊 +1` });
+    // 被占星看見的牌不遮
+    foeCard.seenBy = [0];
+    expect(duelEvents(s, events, 0)[0]).toMatchObject({ text: `手牌 ${name(foeCard)} 各邊 +1` });
   });
 });
