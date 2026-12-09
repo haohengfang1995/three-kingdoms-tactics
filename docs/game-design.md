@@ -42,7 +42,7 @@
 - 四邊點數：Lv1 取自 [參考技能與點數表](allskills.md) 同名最低卡牌 ID 的基礎值，存在 [cards.ts](../src/engine/cards.ts)。公孫瓚不在參考表中，沿用專案原值；關興、張苞只查得到等級 5，Lv1 沿用等級 5 的點數。Lv2～Lv5 共 308 格，278 格有參考點數，另外 30 格由專案補值。
 - 技能：取自參考技能表，以參考技能 ID 識別。網頁不直接讀 allskills.md，而是讀 `npm run gen:catalogue` 事先轉出的 [skill-catalogue.data.ts](../src/engine/skill-catalogue.data.ts)（只有各等級的技能 ID 與名稱），測試會檢查兩者一致。48 個缺乏可讀說明的參考 ID 由 [原創補案](../src/engine/level-skill-supplements.ts) 提供，詳見 [武將技能缺漏清單](character-skill-gaps.md)。該等級沒有技能的武將為白板卡。
 - 效果：以技能 ID 註冊在 [skills/](../src/engine/skills/index.ts)，依技能分類分檔。尚未實作的技能在對戰中不發動，卡面標示「未實作」。實作進度見 [對戰改版](battle-redesign.md)。
-- 等級：卡片實例帶有等級，日後由升等系統決定，玩家不能自行選擇。目前雙方一律使用 Lv1。
+- 等級：卡片實例帶有等級，由養成系統的升級決定。對戰使用武將在收藏中的等級與突破點數；好友對戰一律 Lv5，開發者模式可自行設定。
 - 12 位武將從 Lv2 換造型，後續等級沿用最近一次設定的圖。對戰的棋盤、手牌與牌組也會顯示高等級的卡圖與頭像。Lv2 頭像（avatar/100～109、28_1、44_1、72_1、75_1）配給同造型的武將；貂蟬 Lv2 的頭像 110 讓給祝融，改從 Lv2 卡圖裁出頭部。
 - 原本沒有頭像的武將（2026-12-07）：關興 avatar/106、張苞 100、祝融 110、文醜 103、蔡文姬 76。公孫瓚卡圖用 card_m/109，頭像從卡圖裁出。沒有頭像時一律從卡圖自動裁出頭部。
 - 工事卡圖：鐵蒺藜 card_m/151、拒馬 150、刀車 149。關卡 NPC 的卡圖見 [養成與關卡設計](progression-design.md#關卡-npc-單位)。
@@ -104,9 +104,10 @@
 - `src/ui/`（進入點 `src/main.ts`）與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。`app.ts` 是骨架：畫面用 innerHTML 重畫，事件統一在 `#app` 上用 `data-action` 委派；`modes.ts` 描述各模式的規則；其餘依畫面分檔（menu、detail、battle、battle-log、duel-session、card-view、help）。有關卡模式（依序挑戰 1-1～6-9，首次破關得金幣與武將）、練習模式（只能用擁有的武將）與開發者模式（只在 `npm run dev`／`npm start` 時出現，可用全部武將並一鍵設定雙方等級）。
 
 ## 後續規劃
-- 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。
+- 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 298 個技能已全部實作；對戰使用武將在收藏中的等級與突破點數。
 - 養成與關卡：[progression-design.md](progression-design.md)（個人檔案、關卡 1-1～6-9、金幣、升級、突破、玩家對戰押金）
 - 演義關卡與關卡配置
+- 平衡調整：用 `npm run sim` 的勝率報表找出過強、過弱的武將與先後攻差距，再決定是否調整規則或數值
 - 正式名稱、美術風格
 - 牌組張數、卡片稀有度與收集／養成系統
 - 線上對戰架構（Java 後端 + WebSocket）
