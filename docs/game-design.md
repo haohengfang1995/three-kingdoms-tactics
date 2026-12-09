@@ -104,9 +104,10 @@
 - `src/ui/`（進入點 `src/main.ts`）與 `src/style.css`：選將、牌組、武將一覽與對戰畫面。`app.ts` 是骨架：畫面用 innerHTML 重畫，事件統一在 `#app` 上用 `data-action` 委派；`modes.ts` 描述各模式的規則；其餘依畫面分檔（menu、detail、battle、battle-log、duel-session、card-view、help）。有關卡模式（依序挑戰 1-1～6-9，首次破關得金幣與武將）、練習模式（只能用擁有的武將）與開發者模式（只在 `npm run dev`／`npm start` 時出現，可用全部武將並一鍵設定雙方等級）。
 
 ## 後續規劃
-- 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 284 個技能已全部實作；對戰目前一律使用 Lv1，等升等系統決定卡片等級。
+- 對戰改版：[battle-redesign.md](battle-redesign.md)。Lv1～Lv5 的 298 個技能已全部實作；對戰使用武將在收藏中的等級與突破點數。
 - 養成與關卡：[progression-design.md](progression-design.md)（個人檔案、關卡 1-1～6-9、金幣、升級、突破、玩家對戰押金）
 - 演義關卡與關卡配置
+- 平衡調整：用 `npm run sim` 的勝率報表找出過強、過弱的武將與先後攻差距，再決定是否調整規則或數值
 - 正式名稱、美術風格
 - 牌組張數、卡片稀有度與收集／養成系統
 - 線上對戰架構（Java 後端 + WebSocket）

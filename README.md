@@ -9,14 +9,14 @@ npm ci
 npm run dev
 ```
 
-開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。修改參考技能表 `docs/allskills.md` 後，執行 `npm run gen:catalogue` 重新產生網頁使用的技能索引。
+開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。修改參考技能表 `docs/allskills.md` 後，執行 `npm run gen:catalogue` 重新產生網頁使用的技能索引。`npm run sim` 讓兩個貪心 AI 用隨機牌組大量對打，輸出武將、陣營、陣營加成與先後攻的勝率（參數與計分規則見 [sim.ts](src/engine/sim.ts) 和 [scripts/sim.ts](scripts/sim.ts)）。
 
 ## 目前功能
 
 - 共 77 名武將（魏 19、蜀 21、吳 19、群 18）。玩家有本機存檔的個人檔案：新玩家擁有四名起始武將，牌組不足 8 張時用「士兵」補位，關卡的電腦牌組另有弓兵、投石車、戰船等 NPC 單位。牌組有 5 名以上同陣營武將時有陣營加成，8 名全同陣營改為另一種加成。關卡模式依序挑戰 1-1～6-9 共 54 關，首次破關得金幣，部分關卡送武將，全破解鎖全部武將；金幣可在武將詳情中升級武將（Lv1～Lv5）、購買突破道具調整 Lv5 武將的四邊點數，每天也能領一次登入金幣；練習模式只能用擁有的武將，沒有獎勵；開發時另有開發者模式，可用全部武將並設定任意等級。開局發 5 張手牌，其餘為牌庫，手牌不公開。
 - 單人對戰有簡單、普通、困難三種 AI 難度。棋盤填滿或雙方都沒牌時，以場上己方卡與剩餘手牌的合計分數判定勝負。
 - 武將一覽提供 Lv1～Lv5 的點數、技能與造型查閱。Lv2～Lv5 的 308 筆點數皆已設定，其中 30 筆是專案補值。12 名武將會從 Lv2 換成另一個造型，對戰中也會顯示。
-- 對戰與武將一覽共用 `levels.ts` 的點數與技能，對戰使用武將在收藏中的等級與突破點數。Lv1～Lv5 的 284 個技能效果都已依參考技能 ID 實作。進度見 [對戰改版](docs/battle-redesign.md)。關卡、升級、突破與每日登入已可在瀏覽器本機遊玩。
+- 對戰與武將一覽共用 `levels.ts` 的點數與技能，對戰使用武將在收藏中的等級與突破點數。Lv1～Lv5 的 298 個技能效果都已依參考技能 ID 實作。進度見 [對戰改版](docs/battle-redesign.md)。關卡、升級、突破與每日登入已可在瀏覽器本機遊玩。
 - 遊戲說明：選將畫面與對戰畫面都能打開，分成規則、技能（依發動時機分成 13 類，列出全部技能與擁有者，可搜尋）、狀態圖示與名詞三個分頁。技能說明全部依引擎的實際效果撰寫，用詞統一，戰報也使用同一套用詞。
 - 好友對戰：執行 `npm run dev` 的電腦兼當伺服器，同一個 Wi-Fi 下的朋友打開房間連結就能對戰。全部武將一律 Lv5，不影響個人檔案。設計與進度見 [好友對戰](docs/friend-duel.md)。
 
@@ -38,6 +38,7 @@ npm run dev
 | 技能分類（依發動時機自動判斷） | [src/engine/skill-categories.ts](src/engine/skill-categories.ts) |
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
+| 平衡模擬（`npm run sim`，不打包進網頁） | [src/engine/sim.ts](src/engine/sim.ts)、[scripts/sim.ts](scripts/sim.ts) |
 | 引擎測試（規則、資料、整局；技能測試依分類分檔，對應 `src/engine/skills/`） | [src/engine/tests/](src/engine/tests/helpers.ts) |
 | 好友對戰伺服器（房間、通訊格式、連線） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
 | 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |
