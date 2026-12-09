@@ -126,6 +126,19 @@ function borrow(from: string, level: number, skillId: string): LevelSkill {
 const caiwenjiHigh = () => [...inherit('caiwenji').filter((k) => k.id !== '1411'), borrow('daqiao', 5, '1412')];
 /** 張任 Lv4～Lv5：飛矢加上箭矢（借用黃忠 Lv1 的箭矢） */
 const zhangrenHigh = () => [...inherit('zhangren'), borrow('huangzhong', 1, '1151')];
+/**
+ * 公孫瓚不在參考表中，技能全部借用其他武將（2026-12 定案）：
+ * Lv1～Lv2 協同（關平 Lv1）；Lv3～Lv4 加陣勢1（張遼 Lv2）；Lv5 再加鐵騎（馬超 Lv4）。
+ */
+const gongsunzanSkills = (level: number) => [
+  borrow('guanping', 1, '1115'),
+  ...(level >= 3 ? [borrow('zhangliao', 2, '1131')] : []),
+  ...(level >= 5 ? [borrow('machao', 4, '1143')] : []),
+];
+/** 參考表沒有 Lv1 技能、由專案另外指定的武將 */
+const LV1_SKILLS: Readonly<Partial<Record<string, () => LevelSkill[]>>> = {
+  gongsunzan: () => gongsunzanSkills(1),
+};
 
 /**
  * 參考點數與技能顯示取自 docs/allskills.md，同名採最低卡牌 ID。
@@ -535,10 +548,10 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [6, 8, 5, 7], skills: inherit('yuanshu') },
   ],
   gongsunzan: [
-    { stats: [5, 6, 5, 4], skills: [] },
-    { stats: [5, 6, 5, 5], skills: [] },
-    { stats: [6, 6, 5, 5], skills: [] },
-    { stats: [6, 7, 5, 5], skills: [] },
+    { stats: [5, 6, 5, 4], skills: gongsunzanSkills(2) },
+    { stats: [5, 6, 5, 5], skills: gongsunzanSkills(3) },
+    { stats: [6, 6, 5, 5], skills: gongsunzanSkills(4) },
+    { stats: [6, 7, 5, 5], skills: gongsunzanSkills(5) },
   ],
   menghuo: [
     { stats: [7, 7, 2, 3], skills: catalogueSkills('menghuo', 2) },
@@ -607,7 +620,7 @@ export function levelOf(id: string, level: number): LevelData | null {
   if (level === 1) {
     const def = CARDS.find((c) => c.id === id);
     if (!def) return null;
-    return { stats: def.stats, skills: catalogueSkills(id, 1) };
+    return { stats: def.stats, skills: LV1_SKILLS[id]?.() ?? catalogueSkills(id, 1) };
   }
   return LEVELS[id]?.[level - 2] ?? null;
 }
