@@ -45,6 +45,8 @@ export interface SimResult {
   /** 先攻方的勝場（平手算半場） */
   first: Tally;
   generals: Record<string, Tally>;
+  /** 兩名武將同在一副牌組時的勝場，鍵是 pairKey(a, b) */
+  pairs: Record<string, Tally>;
   factions: Record<string, Tally>;
   /** 陣營加成：none 或「陣營-tier」 */
   bonuses: Record<string, Tally>;
@@ -114,7 +116,7 @@ const add = (t: Record<string, Tally>, key: string, win: number) => {
 
 export function simulate(options: SimOptions): SimResult {
   const random = rng(options.seed ?? 1);
-  const result: SimResult = { options, first: { wins: 0, games: 0 }, generals: {}, factions: {}, bonuses: {}, errors: [] };
+  const result: SimResult = { options, first: { wins: 0, games: 0 }, generals: {}, pairs: {}, factions: {}, bonuses: {}, errors: [] };
   const entries = (ids: string[]): DeckEntry[] => ids.map((id) => ({ id, level: options.level }));
   for (let g = 0; g < options.games; g++) {
     const decks = [randomDeck(random), randomDeck(random)];
@@ -150,9 +152,71 @@ export function simulate(options: SimOptions): SimResult {
         add(result.generals, id, win);
         add(result.factions, CARD_MAP[id].faction, win);
       }
+      const d = decks[p];
+      for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++) add(result.pairs, pairKey(d[i], d[j]), win);
       const b = factionBonus(decks[p]);
       add(result.bonuses, b ? `${b.faction}-${b.tier}` : 'none', win);
     });
   }
   return result;
+}
+
+/** 兩名武將組合的鍵，與順序無關 */
+export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+export interface Synergy {
+  a: string;
+  b: string;
+  /** 兩人同隊的勝率（%） */
+  rate: number;
+  /** 只看各自單獨勝率時預期的同隊勝率（%）：兩人各自比 50% 多或少的部分直接相加 */
+  expected: number;
+  /** rate − expected，正值代表搭配起來比各自加總更強 */
+  bonus: number;
+  /** bonus 除以標準誤差；組合很多，z 不到 3 的差距多半只是運氣 */
+  z: number;
+  games: number;
+}
+
+/**
+ * 計算每組武將的搭配加成。預期勝率用最簡單的加法模型：50 + (A 勝率 − 50) + (B 勝率 − 50)，
+ * 夾在 1%～99% 之間。同隊局數少於 minGames 的組合略過。
+ */
+export function synergies(r: SimResult, minGames = 100): Synergy[] {
+  const pct = (t: Tally) => (t.wins / t.games) * 100;
+  const out: Synergy[] = [];
+  for (const [key, t] of Object.entries(r.pairs)) {
+    if (t.games < minGames) continue;
+    const [a, b] = key.split('|');
+    const rate = pct(t);
+    const expected = Math.min(99, Math.max(1, pct(r.generals[a]) + pct(r.generals[b]) - 50));
+    const se = Math.sqrt((expected / 100) * (1 - expected / 100) / t.games) * 100;
+    out.push({ a, b, rate, expected, bonus: rate - expected, z: (rate - expected) / se, games: t.games });
+  }
+  return out.sort((x, y) => y.z - x.z);
+}
+
+export interface Orphan {
+  id: string;
+  /** 單獨勝率（%） */
+  rate: number;
+  /** 搭配加成最明顯的搭檔；沒有任何組合達到門檻時仍列出 z 最高的那位，供參考 */
+  best?: Synergy;
+}
+
+/**
+ * 找出偏弱又沒有好搭檔的武將：單獨勝率的 95% 信賴區間上限低於 50%，
+ * 而且沒有任何搭檔的搭配加成 z 值達到 minZ。每名武將有七十多位搭檔，門檻太低時總會有幾組靠運氣過關，所以預設用 3。
+ */
+export function orphans(r: SimResult, minZ = 3, minGames = 100): Orphan[] {
+  const list = synergies(r, minGames);
+  const out: Orphan[] = [];
+  for (const [id, t] of Object.entries(r.generals)) {
+    const p = t.wins / t.games;
+    if ((p + 1.96 * Math.sqrt((p * (1 - p)) / t.games)) * 100 >= 50) continue;
+    const best = list.find((s) => s.a === id || s.b === id);
+    if (best && best.z >= minZ) continue;
+    out.push({ id, rate: p * 100, best });
+  }
+  return out.sort((x, y) => x.rate - y.rate);
 }

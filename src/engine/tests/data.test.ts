@@ -16,7 +16,17 @@ describe('資料', () => {
 
   it('Lv1 沒有技能的武將是白板', () => {
     expect(levelOf('guanyu', 1)!.skills).toEqual([]);
-    expect(levelOf('gongsunzan', 1)!.skills).toEqual([]);
+  });
+
+  it('公孫瓚不在參考表中，技能借用其他武將：協同 → 加陣勢1 → 加鐵騎', () => {
+    const names = (l: number) => levelOf('gongsunzan', l)!.skills.map((k) => k.name);
+    expect(names(1)).toEqual(['協同']);
+    expect(names(2)).toEqual(['協同']);
+    expect(names(3)).toEqual(['協同', '陣勢1']);
+    expect(names(4)).toEqual(['協同', '陣勢1']);
+    expect(names(5)).toEqual(['協同', '陣勢1', '鐵騎']);
+    expect(skillIdsOf(makeCard('gongsunzan', 0))).toEqual(['1115']);
+    expect(skillIdsOf(makeCard('gongsunzan', 0, 5))).toEqual(['1115', '1131', '1143']);
   });
 
   it('註冊表的技能 ID 都出現在等級資料中', () => {

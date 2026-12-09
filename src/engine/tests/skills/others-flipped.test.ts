@@ -26,6 +26,18 @@ describe('他牌被翻面', () => {
     expect(owner(s, 6)).toBe(0);
   });
 
+  it('協同（公孫瓚）：相鄰友軍翻面敵軍後跟著進攻', () => {
+    let s = createGame(['gongsunzan', 'machao', 'zhaoyun', ...W.slice(2)], ['diaochan', 'diaochan', ...W.slice(1)], 0);
+    s = play(s, 0, 3); // 公孫瓚
+    s = play(s, 0, 1); // 貂蟬
+    s = play(s, 0, 8); // 馬超
+    s = play(s, 0, 6); // 貂蟬上 1 < 公孫瓚下 5，不翻
+    expect(owner(s, 6)).toBe(1);
+    s = play(s, 0, 0); // 趙雲翻 1 號貂蟬 → 公孫瓚跟著進攻 6 號
+    expect(owner(s, 1)).toBe(0);
+    expect(owner(s, 6)).toBe(0);
+  });
+
   it('應援：相鄰友軍遭翻時送回原擁有者手中', () => {
     let s = lv(createGame(['lingtong', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
     s = play(s, 0, 0);

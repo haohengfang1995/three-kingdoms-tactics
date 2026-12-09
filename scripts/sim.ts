@@ -1,9 +1,10 @@
 /**
  * 平衡模擬報表：npm run sim -- [--games 30000] [--level 5] [--rule hand|board|second-short|first-ties|first-card|all] [--seed 1]
  * 規則說明見 src/engine/sim.ts。--rule all 會依序跑每種計分規則，最後列出比較表。
+ * 只跑一種規則時，另外列出搭配加成最明顯的組合、偏弱武將的最佳搭檔，以及偏弱又沒有好搭檔的武將。
  */
 import { CARD_MAP, FACTION_NAME } from '../src/engine/cards';
-import { SCORE_RULES, simulate, type ScoreRule, type SimResult, type Tally } from '../src/engine/sim';
+import { orphans, SCORE_RULES, simulate, synergies, type ScoreRule, type SimResult, type Synergy, type Tally } from '../src/engine/sim';
 
 const args = process.argv.slice(2);
 const fail = (msg: string): never => {
@@ -62,10 +63,38 @@ function report(r: SimResult): Summary {
   };
 }
 
+const MIN_Z = 3;
+const nameOf = (id: string) => CARD_MAP[id].name;
+const fmtSyn = (s: Synergy) => `${nameOf(s.a)}＋${nameOf(s.b)}：同隊 ${s.rate.toFixed(1)}%，預期 ${s.expected.toFixed(1)}%，${s.bonus >= 0 ? '+' : ''}${s.bonus.toFixed(1)}（z ${s.z.toFixed(1)}，${s.games} 局）`;
+
+/** 搭配分析：兩名武將同隊時是否比各自的單獨勝率加總更強 */
+function synergyReport(r: SimResult) {
+  const list = synergies(r);
+  console.log(`\n### 搭配加成最明顯的組合（z ≥ ${MIN_Z}；z 越大越不像運氣）\n`);
+  const top = list.filter((s) => s.z >= MIN_Z).slice(0, 20);
+  for (const s of top) console.log(`- ${fmtSyn(s)}`);
+  if (!top.length) console.log('- 沒有組合達到門檻，可以加大 --games 再跑');
+
+  const lonely = new Set(orphans(r, MIN_Z).map((o) => o.id));
+  const weak = Object.entries(r.generals)
+    .filter(([, t]) => tier(t) === 'C' || tier(t) === 'D')
+    .sort((a, b) => pct(a[1]) - pct(b[1]));
+  console.log('\n### 偏弱武將的最佳搭檔\n');
+  for (const [id, t] of weak) {
+    const best = list.find((s) => s.a === id || s.b === id);
+    const tag = lonely.has(id) ? '⚠ 沒有好搭檔' : '有好搭檔';
+    console.log(`- ${nameOf(id)}（單獨 ${pct(t).toFixed(1)}%）${tag}${best ? `｜${fmtSyn(best)}` : ''}`);
+  }
+  if (!weak.length) console.log('- 沒有明顯偏弱的武將');
+  console.log(`\n偏弱又沒有好搭檔（共 ${lonely.size} 名）：${[...lonely].map(nameOf).join('、') || '—'}`);
+}
+
 const summaries: Summary[] = [];
 for (const rule of rules) {
   const t0 = performance.now();
-  summaries.push(report(simulate({ games, level, rule, seed })));
+  const result = simulate({ games, level, rule, seed });
+  summaries.push(report(result));
+  if (rules.length === 1) synergyReport(result);
   console.log(`- 耗時 ${((performance.now() - t0) / 1000).toFixed(0)} 秒`);
 }
 if (summaries.length > 1) {
