@@ -694,7 +694,10 @@ class Resolver implements SkillContext {
     const compares = new Map<Attack, FlipCompare>();
     let reversedBy: number | null = null;
     for (const a of attacks) {
-      const targetCard = this.s.board[a.target]!;
+      // 比點時的技能可能引發其他攻擊（黃天讓目標失效 → 剛烈全體進攻），使攻擊方或之後的目標被翻走、移動或離場
+      if (!forced && (this.s.board[cell] !== me || me.owner !== attacker)) return [];
+      const targetCard = this.s.board[a.target];
+      if (!targetCard || targetCard.owner !== victim) continue;
       const theirPairs = handlersOf(targetCard);
       const theirs = theirPairs.map(([, h]) => h);
       if (reversedBy === null && theirs.some((h) => h.interceptAttack?.(this, a.target, a))) {
@@ -758,7 +761,8 @@ class Resolver implements SkillContext {
     }
     const flippedCards: CardInstance[] = [];
     for (const a of wins) {
-      const target = this.s.board[a.target]!;
+      const target = this.s.board[a.target];
+      if (!target || target.owner !== victim) continue;
       if (this.flip(a.target, attacker, cell, { attack: true, cmp: compares.get(a) })) {
         flipped.push(a.target);
         sides.push(a.atkSide);

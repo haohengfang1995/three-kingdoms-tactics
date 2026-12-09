@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame, hasStatus } from '../../engine';
-import { lv, owner, play, W } from '../helpers';
+import { at, lv, owner, play, W } from '../helpers';
 
 /* 技能分類「進攻」的技能（對應 src/engine/skills/attack.ts） */
 
@@ -69,5 +69,21 @@ describe('進攻', () => {
     s = play(s, 0, 1); // 馬超（白板）
     s = play(s, 0, 0); // 貂蟬右 1 < 馬超左 8
     expect(owner(s, 1)).toBe(0);
+  });
+
+  it('黃天引發剛烈連鎖，目標在比點途中被送回手牌時略過它而不出錯', () => {
+    // 平衡模擬找到的對局：張角雷擊打到夏侯惇與高順，黃天讓夏侯惇失效 → 剛烈全體進攻 → …… → 凌統護援把高順送回手牌
+    const e = (ids: string[]) => ids.map((id) => ({ id, level: 5 }));
+    let s = createGame(
+      e(['zhaoyun', 'lingtong', 'wenchou', 'xuchu', 'gaoshun', 'zhangbao', 'yuanshu', 'zhangfei']),
+      e(['liushan', 'lingtong', 'chengpu', 'yuji', 'dengai', 'huanggai', 'zhangjiao', 'xiahoudun']),
+      0,
+      613074939,
+    );
+    for (const [h, c] of [[0, 3], [1, 4], [3, 7], [3, 6], [2, 0]]) s = play(s, h, c);
+    expect(at(s, 3)).toBe('gaoshun');
+    s = play(s, 2, 5); // 張角
+    expect(at(s, 5)).toBe('zhangjiao');
+    expect(s.board[3]).toBeNull();
   });
 });
