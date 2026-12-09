@@ -27,7 +27,7 @@ disable-model-invocation: true
 
 ## 3. 檢查
 
-1. 文件和程式都不能寫出參考作品的名稱，一律稱為「參考作品」。用 `git grep -n "反轉" -- ':!.claude'` 檢查，應該沒有結果。
+1. 文件和程式都不能寫出參考作品的名稱，一律稱為「參考作品」。名稱相關字詞放在不提交的 `.claude/reference-terms.txt`（一行一個，已列在 `.gitignore`），用 `git grep -n -F -f .claude/reference-terms.txt` 檢查，應該沒有結果。這個檔案不存在時，先請維護者建立，不要把字詞寫進任何會提交的檔案。
 2. 新增的檔名和資料夾名稱都要是英文。
 3. 不要 commit 可能含有機密的檔案，例如 `.env`、`.claude/settings.local.json`。
 4. 執行 `npm test` 和 `npm run build`。任一個失敗就停下來回報，不要 commit。

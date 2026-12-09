@@ -62,11 +62,12 @@ description: 新增、修改或修正九宮三國的對戰技能（武將技能�
 
 - 寫在 `src/engine/tests/skills/<同分類>.test.ts`，例如 `onEnter` 技能寫在 `enter.test.ts`，放進該檔的 `describe` 區塊。
 - 用 `src/engine/tests/helpers.ts` 的工具：
-  - `createGame`、`setup`：開局。`W` 是白板趙雲，可以當填充牌。
+  - `setup`：開局（內部呼叫 `src/engine/engine.ts` 的 `createGame`，需要自訂牌組或種子時再直接從 `../../engine` 匯入）。`W` 是 4 張趙雲的陣列，用來填滿手牌或牌庫；`EIGHT` 是 8 名不同武將的牌組。
   - `lv`：設定等級。
   - `play`、`step`：出牌；`step` 會一起回傳技能訊息。
   - `owner`、`stats`、`at`：檢查盤面。
   - `seedsFor`：機率技能要用它確認兩種結果都會出現。
+  - `sum`、`flipOf`：加總點數、從事件中找出翻面事件。
 - 測試名稱寫「技能名：預期行為」。至少涵蓋會發動的情況，以及一種條件不成立、不應發動的情況。
 
 ## 6. 文件與驗證
