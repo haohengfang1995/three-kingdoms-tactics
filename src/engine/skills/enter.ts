@@ -2,7 +2,7 @@ import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
 import { cardAt, drawNote, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
-import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
+import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, seizedName, sow, thisTurnGuard, unitsOf } from './factories';
 
 /**
  * 技能分類「登場：自己放上棋盤時發動」的技能，依參考技能 ID 註冊。
@@ -53,9 +53,9 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
         c && c.owner !== me.owner && (ctx.hasStatus(c, 'muliao') || ctx.hasStatus(c, 'mulian')) ? [i] : []);
       const t = ctx.pick(targets);
       if (t === undefined) return;
-      ctx.say(me, '1154', '移除一名有幕僚的敵軍，自己取得幕僚');
+      const name = seizedName(ctx, t);
       ctx.leave(t);
-      ctx.addStatus(me, { kind: 'muliao', n: 1 });
+      ctx.say(me, '1154', `移除 ${name}，${ctx.addStatus(me, { kind: 'muliao', n: 1 }) ? '自己取得幕僚' : '但自己沒能取得幕僚'}`);
     },
   },
 

@@ -168,6 +168,23 @@ describe('登場', () => {
     expect(hasStatus(s.board[8]!, 'muliao')).toBe(true);
   });
 
+  it('篡權：戰報寫出移除了誰、身上是幕僚還是幕簾；被禁酒擋下時不說取得幕僚', () => {
+    const ready = (jinjiu: boolean) => {
+      const s = lv(createGame(['caopi', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+      s.board[1] = makeCard('caocao', 1, 5);
+      s.board[1].statuses.push({ kind: 'mulian', n: 1 });
+      if (jinjiu) s.board[8] = makeCard('gaoshun', 1, 5);
+      return s;
+    };
+    const [s, says] = step(ready(false), 0, 2);
+    expect(s.board[1]).toBeNull();
+    expect(says).toContain('曹丕【篡權】：移除 曹操（幕簾），自己取得幕僚');
+    const [t, blocked] = step(ready(true), 0, 2);
+    expect(t.board[1]).toBeNull();
+    expect(hasStatus(t.board[2]!, 'muliao')).toBe(false);
+    expect(blocked).toContain('曹丕【篡權】：移除 曹操（幕簾），但自己沒能取得幕僚');
+  });
+
   it('洛水：收回己方上一張打出的牌', () => {
     let s = createGame(['zhaoyun', 'zhenji', ...W.slice(1)], ['zhaoyun', ...W], 0);
     s = play(s, 0, 0);

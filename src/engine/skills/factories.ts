@@ -69,6 +69,13 @@ export function grant(id: string, name: string, status: StatusKind | ((me: CardI
   };
 }
 
+/** 攬權、篡權的戰報：被移除的牌和它身上的狀態，例如「曹操（幕簾）」 */
+export function seizedName(ctx: SkillContext, cell: number): string {
+  const c = cardAt(ctx, cell)!;
+  const kinds = [ctx.hasStatus(c, 'muliao') && '幕僚', ctx.hasStatus(c, 'mulian') && '幕簾'].filter(Boolean);
+  return `${CARD_MAP[c.defId].name}（${kinds.join('、')}）`;
+}
+
 /** 攬權N、篡權：隨機移除 n 個有幕僚或幕簾的敵人，成功才給自己幕僚 */
 export function seize(id: string, name: string, n: number, adjacentOnly: boolean): SkillHandler {
   return {
@@ -79,15 +86,14 @@ export function seize(id: string, name: string, n: number, adjacentOnly: boolean
         const c = cardAt(ctx, i);
         return c && c.owner !== me.owner && (ctx.hasStatus(c, 'muliao') || ctx.hasStatus(c, 'mulian'));
       });
-      let removed = 0;
+      const removed: string[] = [];
       for (let k = 0; k < n && pool.length; k++) {
         const t = pool.splice(ctx.random(pool.length), 1)[0];
+        removed.push(seizedName(ctx, t));
         ctx.leave(t);
-        removed++;
       }
-      if (!removed) return;
-      ctx.addStatus(me, { kind: 'muliao', n: 1 });
-      ctx.say(me, id, `移除 ${removed} 名有幕僚的敵軍，自己取得幕僚`);
+      if (!removed.length) return;
+      ctx.say(me, id, `移除 ${removed.join('、')}，${ctx.addStatus(me, { kind: 'muliao', n: 1 }) ? '自己取得幕僚' : '但自己沒能取得幕僚'}`);
     },
   };
 }
