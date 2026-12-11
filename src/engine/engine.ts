@@ -659,6 +659,8 @@ class Resolver implements SkillContext {
     this.events.push({
       type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to, name: CARD_MAP[card.defId].name,
       ...(attacker ? { byName: CARD_MAP[attacker.defId].name } : {}), ...(opts.cmp ? { cmp: opts.cmp } : {}),
+      // 被迫進攻友軍（離間）：進攻的牌不屬於拿到牌的一方
+      ...(attacker && attacker.owner !== to ? { byOwner: attacker.owner } : {}),
     });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
     this.dropSourced(card.uid);
@@ -779,6 +781,13 @@ class Resolver implements SkillContext {
         if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
+      } else if (forced) {
+        // 被迫進攻沒贏：一般進攻失敗不記，被迫的要讓玩家看到「誰打了誰、為什麼沒翻」
+        this.events.push({
+          type: 'miss', cell: a.target, by: cell, owner: me.owner,
+          name: CARD_MAP[targetCard.defId].name, byName: CARD_MAP[me.defId].name,
+          atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, lower: lowerWins || undefined,
+        });
       }
     }
     // 雷擊：從贏得了的目標中隨機挑一名

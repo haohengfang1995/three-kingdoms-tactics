@@ -2,7 +2,7 @@ import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
 import { cardAt, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
-import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
+import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
 
 /**
  * 技能分類「登場：自己放上棋盤時發動」的技能，依參考技能 ID 註冊。
@@ -92,8 +92,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => !CARD_MAP[cardAt(ctx, n)!.defId].female);
       if (foes.length !== 1) return;
-      ctx.say(me, '1480', '迫使相鄰敵軍進攻它的友軍');
-      ctx.attack(foes[0], { forcedTo: me.owner });
+      forceAttack(ctx, me, '1480', foes[0]);
     },
   },
 

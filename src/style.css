@@ -308,6 +308,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .result.win .big { color: var(--gold); }
 .result.lose .big { color: #ff8a78; }
 .result .row { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+/* 復盤：結果視窗底下的文字按鈕，與收起後回合列上的「看結果」 */
+.result .review { display: block; margin: 14px auto 0; background: none; color: var(--paper); opacity: 0.75; font-size: 0.85rem; text-decoration: underline; }
+.result .review:hover { opacity: 1; }
+.turn .review-back { margin-left: 10px; vertical-align: 1px; }
 @keyframes fade { from { opacity: 0; } }
 
 /* ───────── 武將詳情（等級瀏覽） ───────── */

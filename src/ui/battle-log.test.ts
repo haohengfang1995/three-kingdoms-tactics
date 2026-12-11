@@ -52,6 +52,14 @@ describe('戰報文字', () => {
     expect(eventEntry(flip, s, s, who)).toEqual({ text: '電腦的龐德 把 你的典韋 翻面（下 6 > 上 3）', who: 1, kind: 'flip' });
   });
 
+  it('被迫進攻友軍（離間）：翻面寫出進攻那張牌的原持有方與歸屬，沒贏也寫出比點', () => {
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    const flip = { type: 'flip' as const, cell: 7, by: 4, combo: false, to: 1 as const, byOwner: 0 as const, name: '徐晃', byName: '曹仁', cmp: { atkSide: 2 as const, defSide: 0 as const, atk: 9, def: 8, skills: [] } };
+    expect(eventEntry(flip, s, s, who)).toEqual({ text: '你的曹仁 把 你的徐晃 翻面（下 9 > 上 8），歸電腦', who: 1, kind: 'flip' });
+    const miss = { type: 'miss' as const, cell: 7, by: 4, owner: 0 as const, name: '徐晃', byName: '曹仁', atkSide: 2 as const, defSide: 0 as const, atk: 7, def: 8 };
+    expect(eventEntry(miss, s, s, who)).toEqual({ text: '你的曹仁 沒能把 你的徐晃 翻面（下 7 沒有大於 上 8）', who: 0, kind: 'skill' });
+  });
+
   it('擋下翻面時寫出被擋下的那張牌，即使之後換成了別的牌', () => {
     const blocked = { type: 'blocked' as const, cell: 8, by: 7, reason: '犬子', owner: 1 as const, name: '張飛' };
     const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);

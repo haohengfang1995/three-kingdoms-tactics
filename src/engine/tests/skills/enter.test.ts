@@ -165,6 +165,33 @@ describe('登場', () => {
     expect(owner(s, 1)).toBe(1);
   });
 
+  it('離心：戰報寫出被迫進攻的牌與它的友軍；翻面記下進攻那張牌原本的持有方', () => {
+    let s = createGame(['zhaoyun', 'diaochan', ...W.slice(1)], ['guanyu', 'xiaoqiao', ...W.slice(1)], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 6);
+    s = play(s, 0, 2); // 小喬
+    const { events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'skill', text: '貂蟬【離心】：迫使 關羽 進攻它旁邊的友軍 小喬' }));
+    expect(events).toContainEqual(expect.objectContaining({ type: 'flip', cell: 2, to: 0, byName: '關羽', byOwner: 1 }));
+  });
+
+  it('離心：被迫進攻沒贏時，戰報記下比點', () => {
+    let s = createGame(['zhaoyun', 'diaochan', ...W.slice(1)], ['guanyu', ...W], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 6);
+    s = play(s, 0, 2); // 趙雲：左 6 擋得住關羽右 3
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(owner(state, 2)).toBe(1);
+    expect(events).toContainEqual({ type: 'miss', cell: 2, by: 1, owner: 1, name: '趙雲', byName: '關羽', atkSide: 1, defSide: 3, atk: 3, def: 6 });
+  });
+
+  it('離心：被迫的牌旁邊沒有友軍時，戰報說明沒有進攻', () => {
+    let s = createGame(['diaochan', ...W], ['guanyu', ...W], 1);
+    s = play(s, 0, 1); // 關羽
+    const [, texts] = step(s, 0, 0);
+    expect(texts).toContain('貂蟬【離心】：迫使 關羽 進攻它的友軍，但它旁邊沒有友軍');
+  });
+
   it('分身：一半機會召喚分身，分身被翻面前消失', () => {
     const { hit, miss } = seedsFor((seed) => {
       let s = createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, seed);

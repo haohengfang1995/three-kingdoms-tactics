@@ -30,6 +30,8 @@ export const battle = {
   settled: null as { win: boolean; reward?: ClearResult } | null,
   /** 目前對局的編號：開新局或離開對戰時遞增，讓還在等待的電腦回合作廢 */
   gameId: 0,
+  /** 對局結束後收起結果視窗，留在棋盤與戰報上復盤 */
+  reviewing: false,
 };
 
 const STRUCTURE_DESC: Record<string, string> = {
@@ -48,6 +50,7 @@ export function beginBattle(state: GameState, log: LogEntry[], info: string) {
   battle.selected = null;
   battle.busy = false;
   battle.aiPreview = null;
+  battle.reviewing = false;
   battle.log = log;
   battle.infoText = info;
   clearAnim();
@@ -141,7 +144,7 @@ export function renderGame() {
 
   const duel = isDuel();
   const over = state.finished || !!duelGame.end;
-  const turnLabel = over ? '對局結束' : state.turn === me ? '你的回合' : duel ? `${esc(duelGame.foeName)} 出牌中…` : '電腦思考中…';
+  const turnLabel = over ? `對局結束　你 ${s0} : ${s1} ${esc(foeLabel())}${battle.reviewing ? '<button class="ghost small review-back" data-action="show-result">看結果</button>' : ''}` : state.turn === me ? '你的回合' : duel ? `${esc(duelGame.foeName)} 出牌中…` : '電腦思考中…';
 
   app.innerHTML = `
     <div class="game">
@@ -159,7 +162,7 @@ export function renderGame() {
         <span class="who me">你 <b>${s0}</b><small>牌庫 ${state.piles[me].length}</small></span>
       </div>
       ${battleLogHtml()}
-      ${over ? (duel ? duelResultOverlay(s0, s1) : resultOverlay(s0, s1)) : ''}
+      ${over && !battle.reviewing ? (duel ? duelResultOverlay(s0, s1) : resultOverlay(s0, s1)) : ''}
     </div>`;
 
   const logEl = app.querySelector('#battle-log');
@@ -191,6 +194,9 @@ function rewardHtml(r: ClearResult): string {
   return `<p class="reward">${lines.join('<br>')}</p>`;
 }
 
+/** 結果視窗裡的「查看戰報」：收起視窗，留在棋盤上復盤 */
+export const REVIEW_BUTTON = '<button class="link review" data-action="review">查看棋盤與戰報（復盤）</button>';
+
 function resultOverlay(s0: number, s1: number): string {
   const r = s0 > s1 ? ['勝', 'win'] : s0 < s1 ? ['敗', 'lose'] : ['和', 'draw'];
   const st = battle.stage;
@@ -205,6 +211,7 @@ function resultOverlay(s0: number, s1: number): string {
     <p>你 ${s0} : ${s1} 電腦</p>
     ${st && settled?.reward ? rewardHtml(settled.reward) : st && !settled?.win ? '<p class="reward">必須獲勝才算破關。</p>' : ''}
     <div class="row">${buttons}</div>
+    ${REVIEW_BUTTON}
   </div></div>`;
 }
 
@@ -279,6 +286,15 @@ onAction('again', () => {
   startGame();
 });
 onAction('next-stage', startGame);
+// 復盤：收起結果視窗看棋盤與戰報，再按「看結果」叫回來
+onAction('review', () => {
+  battle.reviewing = true;
+  renderGame();
+});
+onAction('show-result', () => {
+  battle.reviewing = false;
+  renderGame();
+});
 
 onAction('hand', (el) => {
   const i = Number(el.dataset.hand);
