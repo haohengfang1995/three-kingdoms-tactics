@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, createGame, DECK_SIZE, makeCard, viewFor } from '../engine';
+import { applyMove, baseStats, createGame, DECK_SIZE, handStat, makeCard, viewFor } from '../engine';
+import type { CardInstance, Side } from '../types';
 import { EIGHT, flipOf, lv, owner, play, W } from './helpers';
 
 /* 對戰規則：翻牌、回合、手牌、戰報 */
@@ -13,6 +14,40 @@ describe('基本翻牌', () => {
     s = play(s, 0, 8);
     s = play(s, 0, 7); // 關羽上 8 > 趙雲下 6，翻
     expect(owner(s, 4)).toBe(1);
+  });
+});
+
+describe('點數上限 13（A、J、Q、K）', () => {
+  /** 把某張牌的某一邊設成 v */
+  const setSide = (c: CardInstance, side: number, v: number) => {
+    c.mods[side] = v - baseStats(c)[side];
+  };
+
+  it('加點到 K 為止，超出的部分作廢；之後扣點立刻看得到', () => {
+    const s = createGame(['guojia', ...W], ['zhaoyun', ...W], 0);
+    s.hands[0][0].level = 5; // 郭嘉【先知】：己方手牌四邊各 +1
+    const target = s.hands[0][1];
+    for (const sd of [0, 1, 2, 3]) setSide(target, sd, 13);
+    const next = applyMove(s, { handIndex: 0, cell: 0 }).state;
+    const after = next.hands[0].find((c) => c.uid === target.uid)!;
+    expect([0, 1, 2, 3].map((sd) => handStat(after, sd as Side))).toEqual([13, 13, 13, 13]);
+    // 沒有留下看不見的點數：基礎值加調整剛好是 13，再 −1 就是 Q
+    expect([0, 1, 2, 3].map((sd) => baseStats(after)[sd] + after.mods[sd])).toEqual([13, 13, 13, 13]);
+  });
+
+  it('比點當下的加成也不超過 K：K 加壓道 +1 打不贏 K，Q 加 +1 打得贏 Q', () => {
+    const run = (v: number) => {
+      const s = createGame(['huaxiong', ...W], ['zhaoyun', ...W], 0);
+      const hx = s.hands[0][0];
+      hx.level = 5; // 華雄【壓道】：目標正後方是空格時，這次進攻的邊 +1
+      setSide(hx, 1, v);
+      const foe = makeCard('zhaoyun', 1);
+      setSide(foe, 3, v);
+      s.board[4] = foe; // 中央，正後方（右方）是空格
+      return applyMove(s, { handIndex: 0, cell: 3 }).state;
+    };
+    expect(owner(run(13), 4)).toBe(1);
+    expect(owner(run(12), 4)).toBe(0);
   });
 });
 

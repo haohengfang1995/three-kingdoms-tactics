@@ -11,7 +11,7 @@ import { startGame } from './battle';
 import { cardHtml, skillsSummary } from './card-view';
 import { detail, detailHtml, openDetail } from './detail';
 import { duelPanel, duelStartButton } from './duel-session';
-import { esc, localSet, SIDE_LABEL } from './html';
+import { esc, fmt, localSet, SIDE_LABEL } from './html';
 import { deck, deckIssue, fakeCard, MODE_TABS, MODES, rosterCards, rules, saveDeck, store, switchMode, toggleChosen, type Mode } from './modes';
 
 /** 選將畫面：模式分頁、關卡、牌組與武將列表 */
@@ -32,7 +32,7 @@ function rosterRow(def: CardDef): string {
   const full = !on && deck.chosen.length >= DECK_SIZE;
   const card = fakeCard(def.id);
   const shown = baseStats(card);
-  const stats = shown.map((v, i) => `<span>${SIDE_LABEL[i]}<b>${v === 10 ? 'A' : v}</b></span>`).join('');
+  const stats = shown.map((v, i) => `<span>${SIDE_LABEL[i]}<b>${fmt(v)}</b></span>`).join('');
   const total = shown.reduce((x, y) => x + y, 0);
   const count = npc ? deck.chosen.filter((x) => x === def.id).length : 0;
   return `<div class="pick ${on ? 'on' : ''}">
