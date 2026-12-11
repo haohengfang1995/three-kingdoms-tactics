@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, legalCells, makeCard, viewFor } from '../../engine';
-import { at, lv, owner, play, seedsFor, stats, sum, W } from '../helpers';
+import { at, lv, owner, play, seedsFor, stats, step, sum, W } from '../helpers';
 
 /* 技能分類「登場」的技能（對應 src/engine/skills/enter.ts） */
 
@@ -258,9 +258,13 @@ describe('登場', () => {
   it('奇襲：與唯一的相鄰敵人互換位置', () => {
     let s = lv(createGame(['weiyan', ...W], ['diaochan', ...W], 1), 0, 0, 3);
     s = play(s, 0, 1);
-    s = play(s, 0, 0);
-    expect([at(s, 0), at(s, 1)]).toEqual(['diaochan', 'weiyan']);
-    expect(owner(s, 0)).toBe(0);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect([at(state, 0), at(state, 1)]).toEqual(['diaochan', 'weiyan']);
+    expect(owner(state, 0)).toBe(0);
+    // 戰報先寫技能（含對象），再寫移動
+    const skill = events.findIndex((e) => e.type === 'skill' && e.text === '魏延【奇襲】：與唯一的相鄰敵軍 貂蟬 互換位置');
+    expect(skill).toBeGreaterThanOrEqual(0);
+    expect(skill).toBeLessThan(events.findIndex((e) => e.type === 'move'));
   });
 
   it('衝陣、奮迅：朝隔格的敵人移動，移動時加 1 點', () => {
@@ -298,7 +302,9 @@ describe('登場', () => {
     s = play(s, 0, 0);
     s = play(s, 0, 1); // 關羽左 7 > 趙雲右 6
     expect(owner(s, 0)).toBe(1);
-    s = play(s, 0, 8); // 甄姬
+    const [next, says] = step(s, 0, 8); // 甄姬
+    s = next;
+    expect(says).toContain('甄姬【洛神】：收回已倒戈到對手那邊的 趙雲，再出一次牌');
     expect(s.board[0]).toBeNull();
     expect(s.turn).toBe(0);
   });

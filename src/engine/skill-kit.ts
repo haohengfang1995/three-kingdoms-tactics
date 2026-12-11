@@ -60,6 +60,8 @@ export interface SkillContext {
   reenter(from: number, to: number): number[];
   /** 把場上的牌移到空格；嚴整在場或目標有牌時失敗 */
   move(from: number, to: number): boolean;
+  /** 目前能不能移動或換位（嚴整在場時不能） */
+  canMove(): boolean;
   /** 兩張場上的牌互換位置；嚴整在場時失敗 */
   swap(a: number, b: number): boolean;
   /** 把場上的牌收回某玩家手中（重設增減與狀態） */

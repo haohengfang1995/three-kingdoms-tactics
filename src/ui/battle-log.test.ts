@@ -22,7 +22,7 @@ describe('戰報文字', () => {
     const after = applyMove(s, { handIndex: 0, cell: 4 }).state;
     after.board[4]!.owner = 1;
     const name = CARDS.find((c) => c.id === after.board[4]!.defId)!.name;
-    expect(eventEntry({ type: 'flip', cell: 4, by: 4, combo: true, to: 1 }, s, after, who)).toEqual({ text: `${name} 倒戈到電腦這一方`, who: 1, kind: 'flip' });
+    expect(eventEntry({ type: 'flip', cell: 4, by: 4, combo: true, to: 1, name }, s, after, who)).toEqual({ text: `${name} 倒戈到電腦這一方`, who: 1, kind: 'flip' });
   });
 
   it('比點說明寫出實際比較的邊與點數，技能改變比較方式時附上說明', () => {
@@ -43,6 +43,13 @@ describe('戰報文字', () => {
     expect(state.board[7]!.owner).toBe(1);
     const weixia = events.find((e) => e.type === 'skill' && e.text.includes('威嚇2'))!;
     expect(eventEntry(weixia, mid, state, who)).toMatchObject({ text: expect.stringMatching(/^你的夏侯惇【威嚇2】/), who: 0 });
+  });
+
+  it('翻面寫出當下的牌名，即使被翻的牌在同一步裡離場（例如死節）', () => {
+    // 棋盤是空的：被翻的典韋與進攻的龐德都已不在場上
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    const flip = { type: 'flip' as const, cell: 7, by: 4, combo: false, to: 1 as const, name: '典韋', byName: '龐德', cmp: { atkSide: 2 as const, defSide: 0 as const, atk: 6, def: 3, skills: [] } };
+    expect(eventEntry(flip, s, s, who)).toEqual({ text: '電腦的龐德 把 你的典韋 翻面（下 6 > 上 3）', who: 1, kind: 'flip' });
   });
 
   it('擋下翻面時寫出被擋下的那張牌，即使之後換成了別的牌', () => {

@@ -29,11 +29,11 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
       return { text: `${whoName(e.player)}打出 ${c && !c.hidden ? CARD_MAP[c.defId].name : nameAt(e.cell)}，放在${CELL_NAME[e.cell]}`, who: e.player, kind: 'move' };
     }
     case 'flip': {
+      // 牌名用事件當下記下的值：同一步裡被翻的牌可能之後離場（例如死節），格子已經空了
       // 自己倒戈（結姻、詐降、叛亂等）：沒有別的牌翻它
-      if (e.by === e.cell) return { text: `${nameAt(e.cell)} 倒戈到${whoName(e.to)}這一方`, who: e.to, kind: 'flip' };
-      const victim = `${whoName(other(e.to))}的${nameAt(e.cell)}`;
-      const by = cardAt(e.by);
-      const attacker = by ? `${whoName(e.to)}的${nameAt(e.by)}` : whoName(e.to);
+      if (e.by === e.cell) return { text: `${e.name} 倒戈到${whoName(e.to)}這一方`, who: e.to, kind: 'flip' };
+      const victim = `${whoName(other(e.to))}的${e.name}`;
+      const attacker = e.byName ? `${whoName(e.to)}的${e.byName}` : whoName(e.to);
       if (e.combo || !e.cmp) return { text: `${attacker} 以技能把 ${victim} 翻面`, who: e.to, kind: 'flip' };
       return { text: `${attacker} 把 ${victim} 翻面（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
     }

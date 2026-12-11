@@ -147,6 +147,8 @@ export type GameEvent =
       type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player;
       /** 比點造成的翻轉：實際比較的邊與點數（經過技能修正後），以及影響這次比點的技能名稱 */
       cmp?: FlipCompare;
+      /** 翻面當下被翻的牌與進攻方的牌名（同一步之後可能離場或換成別的牌，戰報不能事後查） */
+      name: string; byName?: string;
     }
   | {
       type: 'skill'; uid: number; text: string;
