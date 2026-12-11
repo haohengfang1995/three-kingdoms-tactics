@@ -47,13 +47,24 @@ function search(s: GameState, depth: number, alpha: number, beta: number, me: Pl
   return best;
 }
 
-export function chooseMove(s: GameState, difficulty: Difficulty): Move {
+/** 搜尋設定：maxDepth 依空格數決定最多往後看幾步，timeMs 為每一步的思考時間上限 */
+export interface SearchOptions {
+  maxDepth: (empty: number) => number;
+  timeMs: number;
+}
+
+/** 依難度設定的搜尋（平衡模擬也用這個，和遊戲中的電腦下法一致） */
+export const SEARCH_OPTIONS: Readonly<Record<Difficulty, SearchOptions>> = SEARCH;
+
+/**
+ * 逐步加深搜尋，回傳由好到壞排序的候選步。random 用來打破平手（預設 Math.random，模擬時傳入固定種子的亂數）。
+ */
+export function rankMoves(s: GameState, { maxDepth, timeMs }: SearchOptions, random: () => number = Math.random): { m: Move; v: number }[] {
   const me = s.turn;
-  const { maxDepth, timeMs } = SEARCH[difficulty];
   const deadline = performance.now() + timeMs;
   const empty = s.board.filter((c) => !c).length;
   // 每個候選步先算一次結果；小亂數打破平手
-  const roots = legalMoves(s).map((m) => ({ m, next: applyMove(s, m).state, v: 0, jitter: Math.random() }));
+  const roots = legalMoves(s).map((m) => ({ m, next: applyMove(s, m).state, v: 0, jitter: random() }));
 
   let scored = roots.map((r) => ({ m: r.m, v: r.jitter }));
   for (let depth = 1; depth <= maxDepth(empty); depth++) {
@@ -69,8 +80,11 @@ export function chooseMove(s: GameState, difficulty: Difficulty): Move {
     // 下一層先算這一層最好的步，讓剪枝更有效
     roots.sort((a, b) => b.v - a.v);
   }
-  scored.sort((a, b) => b.v - a.v);
+  return scored.sort((a, b) => b.v - a.v);
+}
 
+export function chooseMove(s: GameState, difficulty: Difficulty): Move {
+  const scored = rankMoves(s, SEARCH[difficulty]);
   if (difficulty === 'easy' && Math.random() < 0.4) {
     // 簡單模式：有時從前半段隨便挑
     const pool = scored.slice(0, Math.max(1, Math.ceil(scored.length / 2)));
