@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, legalCells, makeCard, viewFor } from '../../engine';
-import { at, lv, owner, play, seedsFor, stats, step, sum, W } from '../helpers';
+import { at, lv, owner, play, seedsFor, setup, stats, step, sum, W } from '../helpers';
 import { levelOf } from '../../levels';
 
 /* 技能分類「登場」的技能（對應 src/engine/skills/enter.ts） */
@@ -14,6 +14,20 @@ describe('登場', () => {
     s = play(s, 0, 0);
     expect(owner(s, 0)).toBe(0);
     expect(s.effects[1].nextCardDefects).toBe(false);
+  });
+
+  it('先知：抽不到牌時，戰報寫出原因', () => {
+    // 敵方貂蟬【閉月】在場、己方手牌比對手多：加點照常，抽牌被擋下
+    const ready = (foeHand: string[]) => {
+      const s = lv(setup(['guojia', 'zhaoyun', 'zhaoyun'], ['zhaoyun'], foeHand, [], 0), 0, 0, 5);
+      s.board[8] = makeCard('diaochan', 1, 5);
+      return s;
+    };
+    const [, blocked] = step(ready(['zhaoyun']), 0, 0);
+    expect(blocked).toContain('郭嘉【先知】：己方手牌四邊各 +1，沒有抽到牌（受貂蟬的【閉月】影響不能抽牌）');
+    const [s, drew] = step(ready(W), 0, 0);
+    expect(drew).toContain('郭嘉【先知】：己方手牌四邊各 +1，抽 1 張');
+    expect(s.hands[0].length).toBe(3);
   });
 
   it('先驅：己方手牌各邊 +1；天香會擋下敵方的增點', () => {

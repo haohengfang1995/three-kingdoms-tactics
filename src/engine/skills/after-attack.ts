@@ -1,5 +1,5 @@
 import { neighbor, opposite, other, SIDES, sideToward } from '../board';
-import { cardAt, lowestTotal, once, oncePerTurn, ownersAround, statusEach, weakestSide, type SkillHandler } from '../skill-kit';
+import { cardAt, drawNote, lowestTotal, once, oncePerTurn, ownersAround, statusEach, weakestSide, type SkillHandler } from '../skill-kit';
 import { emptySides, factionAt, onEntryFlip, rally, spoils, temper, unitsOf } from './factories';
 
 /**
@@ -194,9 +194,10 @@ export const AFTER_ATTACK_SKILLS: Record<string, SkillHandler> = {
         ctx.discard(foe, ctx.pick(ctx.s.hands[foe])!);
         gone++;
       }
-      ctx.draw(me.owner, n);
-      ctx.draw(foe, n);
-      ctx.say(me, '1070', `棄掉對方 ${gone} 張手牌，雙方各抽 ${n} 張`);
+      const mine = drawNote(ctx, me.owner, n);
+      const theirs = drawNote(ctx, foe, n);
+      const drew = mine.got === n && theirs.got === n ? `雙方各抽 ${n} 張` : `己方${mine.text}，對方${theirs.text}`;
+      ctx.say(me, '1070', `棄掉對方 ${gone} 張手牌，${drew}`);
     },
   },
 
@@ -206,8 +207,7 @@ export const AFTER_ATTACK_SKILLS: Record<string, SkillHandler> = {
     afterAttack(ctx, cell, flipped) {
       const me = cardAt(ctx, cell)!;
       if (!flipped.length || !oncePerTurn(ctx, me, '1093:turn')) return;
-      const got = ctx.draw(me.owner, flipped.length);
-      ctx.say(me, '1093', `抽 ${got} 張`);
+      ctx.say(me, '1093', drawNote(ctx, me.owner, flipped.length).text);
     },
   },
 

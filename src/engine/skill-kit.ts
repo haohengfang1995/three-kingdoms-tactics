@@ -251,6 +251,17 @@ export function twin(id: string, to: string, toName: string): SkillHandler {
   };
 }
 
+/**
+ * 抽 n 張並回傳戰報用的文字：「抽 n 張」，抽不足時寫出原因（受哪個技能影響、手牌已滿或牌庫空了），
+ * 例如「沒有抽到牌（手牌已滿）」「只抽到 1 張（牌庫空了）」。
+ */
+export function drawNote(ctx: SkillContext, player: Player, n: number, filter?: (card: CardInstance) => boolean): { got: number; text: string } {
+  const got = ctx.draw(player, n, filter);
+  if (got >= n) return { got, text: `抽 ${got} 張` };
+  const why = ctx.noDrawReason(player) ?? (filter ? '牌庫沒有符合的牌' : '牌庫空了');
+  return { got, text: got ? `只抽到 ${got} 張（${why}）` : `沒有抽到牌（${why}）` };
+}
+
 /** 魏王、蜀王、吳王：己方回合結束時，每有一名相鄰的己方同陣營武將就抽一張牌 */
 export function king(id: string, name: string, faction: Faction): SkillHandler {
   return {
@@ -259,8 +270,7 @@ export function king(id: string, name: string, faction: Faction): SkillHandler {
       const me = cardAt(ctx, cell)!;
       const n = ownersAround(ctx, cell, me.owner).filter((a) => CARD_MAP[cardAt(ctx, a)!.defId].faction === faction).length;
       if (!n) return;
-      const got = ctx.draw(me.owner, n);
-      ctx.say(me, id, got ? `相鄰 ${n} 名同陣營友軍，抽 ${got} 張` : `相鄰 ${n} 名同陣營友軍，但${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
+      ctx.say(me, id, `相鄰 ${n} 名同陣營友軍，${drawNote(ctx, me.owner, n).text}`);
     },
   };
 }

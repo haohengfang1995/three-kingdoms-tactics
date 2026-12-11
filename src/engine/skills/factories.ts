@@ -1,6 +1,6 @@
 import { CARD_MAP } from '../cards';
 import { adjacentCells, neighbor, other, SIDES, sideToward } from '../board';
-import { cardAt, firstDefense, once, oncePerTurn, ownersAround, signed, statusEach, type Attack, type SkillContext, type SkillHandler } from '../skill-kit';
+import { cardAt, drawNote, firstDefense, once, oncePerTurn, ownersAround, signed, statusEach, type Attack, type SkillContext, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side, Status, StatusKind } from '../types';
 
 /**
@@ -225,8 +225,8 @@ export function legacy(id: string, name: string, allies: boolean, drawOne: boole
       const to = me.owner;
       for (const c of ctx.s.hands[to]) ctx.adjust(c, 1);
       if (allies) for (const a of unitsOf(ctx, to, cell)) ctx.adjust(cardAt(ctx, a)!, 1);
-      if (drawOne) ctx.draw(to, 1);
-      ctx.say(me, id, `翻面者的手牌${allies ? '與友軍' : ''}四邊各 +1${drawOne ? '，並抽一張' : ''}`);
+      const drew = drawOne ? `，翻面者${drawNote(ctx, to, 1).text}` : '';
+      ctx.say(me, id, `翻面者的手牌${allies ? '與友軍' : ''}四邊各 +1${drew}`);
     },
   };
 }
@@ -239,8 +239,8 @@ export function delegate(id: string, name: string, drawOne: boolean): SkillHandl
       const t = cardAt(ctx, entered)!;
       if (t.owner !== me.owner) return;
       ctx.adjust(t, 1);
-      if (drawOne) ctx.draw(me.owner, 1);
-      ctx.say(me, id, `${CARD_MAP[t.defId].name} 四邊各 +1${drawOne ? '，抽一張' : ''}`);
+      const drew = drawOne ? `，${drawNote(ctx, me.owner, 1).text}` : '';
+      ctx.say(me, id, `${CARD_MAP[t.defId].name} 四邊各 +1${drew}`);
     },
   };
 }
@@ -252,8 +252,8 @@ export function rally(id: string, name: string, drawOne: boolean): SkillHandler 
       const me = cardAt(ctx, cell)!;
       if (!flipped.length) return;
       for (const c of ctx.s.hands[me.owner]) ctx.adjust(c, 1);
-      if (drawOne) ctx.draw(me.owner, 1);
-      ctx.say(me, id, `己方手牌四邊各 +1${drawOne ? '，抽一張' : ''}`);
+      const drew = drawOne ? `，${drawNote(ctx, me.owner, 1).text}` : '';
+      ctx.say(me, id, `己方手牌四邊各 +1${drew}`);
     },
   };
 }
@@ -264,7 +264,7 @@ export function charm(id: string, name: string, adjacentOnly: boolean): SkillHan
     onTurnEnd(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const n = adjacentOnly ? ownersAround(ctx, cell, me.owner).length : unitsOf(ctx, me.owner, cell).length;
-      if (n >= 2 && ctx.draw(me.owner, 1)) ctx.say(me, id, '抽一張');
+      if (n >= 2) ctx.say(me, id, drawNote(ctx, me.owner, 1).text);
     },
   };
 }
@@ -331,8 +331,7 @@ export function resign(id: string, n: number): SkillHandler {
     locked: true,
     onFlipped(ctx, cell, prevOwner) {
       const me = cardAt(ctx, cell)!;
-      const got = ctx.draw(prevOwner, n);
-      ctx.say(me, id, `原持有方抽 ${got} 張，自己離場`);
+      ctx.say(me, id, `原持有方${drawNote(ctx, prevOwner, n).text}，自己離場`);
       ctx.leave(cell);
     },
   };
@@ -365,8 +364,8 @@ export function martyr(id: string, name: string, n: number, drawOne: boolean): S
       const me = cardAt(ctx, cell)!;
       const attacker = cardAt(ctx, by);
       if (attacker && by !== cell) ctx.adjust(attacker, -n);
-      if (drawOne) ctx.draw(me.owner, 1);
-      ctx.say(me, id, `進攻它的牌四邊各 −${n}，自己離場${drawOne ? '並抽一張' : ''}`);
+      const drew = drawOne ? `，${drawNote(ctx, me.owner, 1).text}` : '';
+      ctx.say(me, id, `進攻它的牌四邊各 −${n}，自己離場${drew}`);
       ctx.leave(cell);
       return name;
     },
@@ -415,8 +414,7 @@ export function bind(id: string, n: number): SkillHandler {
 
 export function drawOnEnter(ctx: SkillContext, cell: number, id: string, n: number) {
   const me = cardAt(ctx, cell)!;
-  const got = ctx.draw(me.owner, n);
-  ctx.say(me, id, got ? `抽 ${got} 張` : `沒有抽到牌：${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
+  ctx.say(me, id, drawNote(ctx, me.owner, n).text);
 }
 
 export function exhaust(id: string, n: number): SkillHandler {

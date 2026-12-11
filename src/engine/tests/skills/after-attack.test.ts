@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, makeCard } from '../../engine';
-import { at, lv, owner, play, stats, sum, W } from '../helpers';
+import { at, lv, owner, play, setup, stats, step, sum, W } from '../helpers';
 
 /* 技能分類「戰後」的技能（對應 src/engine/skills/after-attack.ts） */
 
 describe('戰後', () => {
+  it('掠襲：只有一方抽得到牌時，戰報分開寫出雙方的結果', () => {
+    // 己方牌庫是空的，對方牌庫有牌
+    const s = lv(setup(['zhangliao', 'zhaoyun', 'zhaoyun', 'zhaoyun'], [], ['zhaoyun', 'zhaoyun'], ['zhaoyun'], 0), 0, 0, 5);
+    s.board[1] = makeCard('soldier', 1);
+    const [next, says] = step(s, 0, 0);
+    expect(owner(next, 1)).toBe(0);
+    expect(says).toContain('張遼【掠襲】：棄掉對方 1 張手牌，己方沒有抽到牌（牌庫空了），對方抽 1 張');
+  });
+
   it('伏擊：初次被相鄰敵攻擊時反翻攻擊者', () => {
     let s = createGame(['panzhang', ...W], [...W, 'zhaoyun'], 0);
     s = play(s, 0, 4);
