@@ -254,12 +254,13 @@ export function twin(id: string, to: string, toName: string): SkillHandler {
 /**
  * 抽 n 張並回傳戰報用的文字：「抽 n 張」，抽不足時寫出原因（受哪個技能影響、手牌已滿或牌庫空了），
  * 例如「沒有抽到牌（手牌已滿）」「只抽到 1 張（牌庫空了）」。
+ * 只抽特定的牌時（filter）用 kind 寫出是哪種牌，例如持璽的「群雄牌」。
  */
-export function drawNote(ctx: SkillContext, player: Player, n: number, filter?: (card: CardInstance) => boolean): { got: number; text: string } {
+export function drawNote(ctx: SkillContext, player: Player, n: number, filter?: (card: CardInstance) => boolean, kind = ''): { got: number; text: string } {
   const got = ctx.draw(player, n, filter);
-  if (got >= n) return { got, text: `抽 ${got} 張` };
-  const why = ctx.noDrawReason(player) ?? (filter ? '牌庫沒有符合的牌' : '牌庫空了');
-  return { got, text: got ? `只抽到 ${got} 張（${why}）` : `沒有抽到牌（${why}）` };
+  if (got >= n) return { got, text: `抽 ${got} 張${kind}` };
+  const why = ctx.noDrawReason(player) ?? (filter ? `牌庫沒有${kind || '符合的牌'}` : '牌庫空了');
+  return { got, text: got ? `只抽到 ${got} 張${kind}（${why}）` : `沒有抽到${kind || '牌'}（${why}）` };
 }
 
 /** 魏王、蜀王、吳王：己方回合結束時，每有一名相鄰的己方同陣營武將就抽一張牌 */

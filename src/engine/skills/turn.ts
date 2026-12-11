@@ -35,8 +35,8 @@ export const TURN_SKILLS: Record<string, SkillHandler> = {
       if (!allies.length) return;
       let n = 0;
       for (const a of allies) if (ctx.flip(a, other(me.owner), cell)) n++;
-      const got = n ? ctx.draw(me.owner, n, isQun) : 0;
-      ctx.say(me, '1966', `把 ${n} 名相鄰友軍翻給對手，抽 ${got} 張群雄牌`);
+      const drew = n ? `，${drawNote(ctx, me.owner, n, isQun, '群雄牌').text}` : '';
+      ctx.say(me, '1966', `把 ${n} 名相鄰友軍翻給對手${drew}`);
     },
   },
 

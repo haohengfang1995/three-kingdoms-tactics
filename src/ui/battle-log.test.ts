@@ -25,6 +25,16 @@ describe('戰報文字', () => {
     expect(eventEntry({ type: 'flip', cell: 4, by: 4, combo: true, to: 1, name }, s, after, who)).toEqual({ text: `${name} 倒戈到電腦這一方`, who: 1, kind: 'flip' });
   });
 
+  it('分身消失：寫出誰進攻與比點；不是比點造成的翻面也寫明分身消失', () => {
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    const cmp: FlipCompare = { atkSide: 2, defSide: 0, atk: 4, def: 3, skills: [] };
+    const leave = { type: 'leave' as const, cell: 3, uid: 99, name: '左慈' };
+    expect(eventEntry({ ...leave, clone: { owner: 1, byName: '郭嘉', byOwner: 0, cmp } }, s, s, who)!.text).toBe('你的郭嘉 進攻 電腦的左慈（分身）（下 4 > 上 3），分身消失');
+    expect(eventEntry({ ...leave, clone: { owner: 1, byName: '袁術', byOwner: 1 } }, s, s, who)!.text).toBe('電腦的左慈（分身） 將被電腦的袁術 翻面，分身消失');
+    expect(eventEntry({ ...leave, clone: { owner: 1 } }, s, s, who)!.text).toBe('電腦的左慈（分身） 將被翻面，分身消失');
+    expect(eventEntry(leave, s, s, who)!.text).toBe('左慈 離場');
+  });
+
   it('比點說明寫出實際比較的邊與點數，技能改變比較方式時附上說明', () => {
     const base: FlipCompare = { atkSide: 1, defSide: 3, atk: 8, def: 4, skills: [] };
     expect(compareText(base)).toBe('右 8 > 左 4');

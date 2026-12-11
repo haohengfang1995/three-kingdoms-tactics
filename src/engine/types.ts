@@ -176,11 +176,21 @@ export type GameEvent =
       /** 點數較低者勝（謙遜） */
       lower?: boolean;
     }
-  | { type: 'leave'; cell: number; uid: number; name: string }
+  | { type: 'leave'; cell: number; uid: number; name: string; clone?: CloneVanish }
   | { type: 'summon'; cell: number; uid: number; name: string }
   | { type: 'draw'; player: Player; count: number }
   | { type: 'discard'; player: Player; count: number }
   | { type: 'move'; from: number; to: number; uid: number };
+
+/** 分身將被翻面而消失：記下誰進攻、比點內容，讓戰報寫出原因 */
+export interface CloneVanish {
+  /** 分身的持有方 */
+  owner: Player;
+  byName?: string;
+  byOwner?: Player;
+  /** 比點翻面時才有 */
+  cmp?: FlipCompare;
+}
 
 export interface Move {
   handIndex: number;

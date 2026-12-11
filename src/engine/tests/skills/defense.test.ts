@@ -1,10 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { boardStat, createGame, hasStatus, makeCard } from '../../engine';
-import { lv, owner, play, step, W } from '../helpers';
+import { applyMove, boardStat, createGame, hasStatus, makeCard } from '../../engine';
+import { lv, owner, play, seedsFor, step, W } from '../helpers';
 
 /* 技能分類「防守」的技能（對應 src/engine/skills/defense.ts） */
 
 describe('防守', () => {
+  it('鬼道（分身）：化身召喚的分身被比點翻面時，一半機率擋下，沒擋下才消失；戰報寫出誰進攻', () => {
+    const run = (seed: number) => {
+      const s = createGame(['caoren', ...W], ['zhaoyun', ...W], 0, seed);
+      // 電腦的左慈分身（Lv1 只有分身，用化身的方式另外取得鬼道）放在上方，曹仁從左上進攻它
+      const clone = makeCard('zuoci', 1);
+      clone.token = true;
+      clone.marks['gain:1433'] = 1;
+      s.board[1] = clone;
+      return applyMove(s, { handIndex: 0, cell: 0 });
+    };
+    const { hit, miss } = seedsFor((seed) => run(seed).state.board[1] === null);
+    expect(hit.length).toBeGreaterThan(0);
+    expect(miss.length).toBeGreaterThan(0);
+    // 擋下：分身留在場上，仍屬電腦
+    const kept = run(miss[0]);
+    expect(kept.state.board[1]!.owner).toBe(1);
+    expect(kept.events).toContainEqual(expect.objectContaining({ type: 'blocked', reason: '鬼道', name: '左慈（分身）' }));
+    // 沒擋下：分身消失，不會翻給進攻方；離場事件記下進攻的牌與比點
+    const gone = run(hit[0]).events.find((e) => e.type === 'leave');
+    expect(gone).toMatchObject({ type: 'leave', name: '左慈', clone: { owner: 1, byName: '曹仁', byOwner: 0, cmp: { atkSide: 1, defSide: 3 } } });
+  });
+
   it('抖M：不論點數都會被翻', () => {
     let s = createGame(['zhoutai', ...W], ['diaochan', ...W], 0);
     s = play(s, 0, 0);
