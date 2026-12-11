@@ -501,4 +501,46 @@ describe('登場', () => {
       expect(flip?.type === 'flip' && flip.cmp?.atk).toBe(8);
     });
   });
+
+  describe('大喬、小喬（原創）', () => {
+    it('助戰：相鄰的己方孫策四邊各 +1，加上大喬的國色共 +2', () => {
+      let s = createGame(['sunce', 'daqiao', ...W.slice(1)], ['zhaoyun', ...W], 0);
+      s = play(s, 0, 0); // 孫策 Lv1 2/7/7/4
+      s = play(s, 0, 8);
+      const [t, msgs] = step(s, 0, 1);
+      expect(stats(t, 0)).toEqual([4, 9, 9, 6]);
+      expect(msgs.some((m) => m.includes('助戰'))).toBe(true);
+    });
+
+    it('助戰：相鄰沒有孫策時不發動', () => {
+      let s = createGame(['zhaoyun', 'daqiao', ...W.slice(1)], ['zhaoyun', ...W], 0);
+      s = play(s, 0, 0);
+      s = play(s, 0, 8);
+      const [t, msgs] = step(s, 0, 1);
+      expect(stats(t, 0)).toEqual([6, 6, 6, 6]);
+      expect(msgs.some((m) => m.includes('助戰'))).toBe(false);
+    });
+
+    it('琴心：場上有己方周瑜時，相鄰敵軍中業炎 2，撐過對手的回合', () => {
+      let s = createGame(['zhouyu', 'xiaoqiao', ...W.slice(1)], ['machao', 'zhaoyun', ...W.slice(1)], 0);
+      s = play(s, 0, 8); // 周瑜，不和馬超相鄰
+      s = play(s, 0, 0); // 敵方馬超 3/8/3/8
+      const [t, msgs] = step(s, 0, 1); // 小喬左 1 翻不動馬超
+      expect(msgs.some((m) => m.includes('琴心'))).toBe(true);
+      expect(stats(t, 0)).toEqual([2, 7, 2, 7]); // 對手回合開始回復 1 點，還剩 −1
+      s = play(t, 0, 6); // 對手出牌
+      expect(stats(s, 0)).toEqual([2, 7, 2, 7]); // 己方回合仍是 −1
+      s = play(s, 0, 2);
+      expect(stats(s, 0)).toEqual([3, 8, 3, 8]); // 對手下一個回合開始才恢復
+    });
+
+    it('琴心：場上沒有己方周瑜時不發動', () => {
+      let s = createGame(['zhaoyun', 'xiaoqiao', ...W.slice(1)], ['machao', 'zhaoyun', ...W.slice(1)], 0);
+      s = play(s, 0, 8);
+      s = play(s, 0, 0);
+      const [t, msgs] = step(s, 0, 1);
+      expect(msgs.some((m) => m.includes('琴心'))).toBe(false);
+      expect(stats(t, 0)).toEqual([3, 8, 3, 8]);
+    });
+  });
 });

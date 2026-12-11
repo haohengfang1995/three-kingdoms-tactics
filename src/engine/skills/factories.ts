@@ -264,17 +264,6 @@ export function rally(id: string, name: string, drawOne: boolean): SkillHandler 
   };
 }
 
-export function charm(id: string, name: string, adjacentOnly: boolean): SkillHandler {
-  return {
-    name,
-    onTurnEnd(ctx, cell) {
-      const me = cardAt(ctx, cell)!;
-      const n = adjacentOnly ? ownersAround(ctx, cell, me.owner).length : unitsOf(ctx, me.owner, cell).length;
-      if (n >= 2) ctx.say(me, id, drawNote(ctx, me.owner, 1).text);
-    },
-  };
-}
-
 export function tyranny(id: string, n: number): SkillHandler {
   return {
     name: `暴政${n}`,

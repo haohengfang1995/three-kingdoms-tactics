@@ -186,4 +186,28 @@ describe('防守', () => {
       expect(msgs.some((m) => m.includes('繼刃'))).toBe(true);
     });
   });
+
+  describe('凋謝（原創）', () => {
+    /** 大喬在中央；對手先用趙雲從左邊進攻（右 6 > 左 1），再從右邊進攻 */
+    const witherGame = (level: number) => {
+      let s = lv(createGame(['daqiao', 'zhaoyun', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, level);
+      s = play(s, 0, 4); // 大喬
+      const first = step(s, 0, 3);
+      s = play(first[0], 0, 8); // 己方趙雲，和大喬不相鄰
+      return { first, second: step(s, 0, 5) };
+    };
+
+    it('凋謝：紅顏先擋下第一次，第二次將被翻面時改為離場，不給對手得分', () => {
+      const { first, second } = witherGame(3);
+      expect(first[0].board[4]?.defId).toBe('daqiao');
+      expect(owner(first[0], 4)).toBe(0); // 紅顏擋下
+      expect(second[0].board[4]).toBeNull();
+      expect(second[1].some((m) => m.includes('凋謝'))).toBe(true);
+    });
+
+    it('凋謝：Lv2 還沒有凋謝，紅顏用完後就被翻走', () => {
+      const { second } = witherGame(2);
+      expect(owner(second[0], 4)).toBe(1);
+    });
+  });
 });

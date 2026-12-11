@@ -40,6 +40,8 @@ export interface SkillContext {
   /** 給予狀態；同種狀態取較大的層數。回傳是否成功（業炎可能被天香擋下） */
   addStatus(card: CardInstance, status: Status): boolean;
   hasStatus(card: CardInstance, kind: StatusKind): boolean;
+  /** 某格的牌現在被比點翻面時，會不會被抵抗翻面的狀態（據守、幕簾、幕僚、紅顏）擋下；只檢查，不消耗次數 */
+  shielded(cell: number): boolean;
   /** 帶種子的亂數：0～n-1 */
   random(n: number): number;
   /** 隨機挑一個；空陣列回傳 undefined */

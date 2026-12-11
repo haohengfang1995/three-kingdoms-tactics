@@ -1,6 +1,6 @@
 import { neighbor, other, SIDES, sideToward } from '../board';
 import { cardAt, drawNote, isQun, king, lowestTotal, ownersAround, signed, weakestSide, type SkillHandler } from '../skill-kit';
-import { builder, charm, emptySides, exhaust, factionAt, greet, handWeakest, jiangbiao, onEntryTurnEnd, revenge, unitsOf, xieling } from './factories';
+import { builder, emptySides, exhaust, factionAt, greet, handWeakest, jiangbiao, onEntryTurnEnd, revenge, unitsOf, xieling } from './factories';
 
 /**
  * 技能分類「回合開始、回合結束：己方或對手的回合開始或結束時發動」的技能，依參考技能 ID 註冊。
@@ -189,11 +189,6 @@ export const TURN_SKILLS: Record<string, SkillHandler> = {
       if (ok) ctx.say(me, '1342', drawNote(ctx, me.owner, 1).text);
     },
   },
-
-  // 傾城、傾國：己方回合收尾時，若身邊／全場有多名友軍，抽一張牌
-  '1371': charm('1371', '傾城', true),
-
-  '1374': charm('1374', '傾國', false),
 
   // 鬥狠：己方回合開始，自己與相鄰敵人依序互相攻擊
   '1402': {

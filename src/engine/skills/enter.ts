@@ -472,6 +472,28 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     },
   },
 
+  // 助戰（原創）：登場時，相鄰的己方孫策四邊各 +1
+  '9021': {
+    name: '助戰',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const husbands = ownersAround(ctx, cell, me.owner).filter((n) => cardAt(ctx, n)!.defId === 'sunce');
+      for (const n of husbands) ctx.adjust(cardAt(ctx, n)!, 1);
+      if (husbands.length) ctx.say(me, '9021', '相鄰的孫策四邊各 +1');
+    },
+  },
+
+  // 琴心（原創）：登場時，若場上有己方周瑜，所有相鄰敵軍中業炎 2（業炎 1 一到對手回合開始就回復，幾乎沒有效果）
+  '9022': {
+    name: '琴心',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (!ctx.s.board.some((c, i) => i !== cell && c?.owner === me.owner && c.defId === 'zhouyu')) return;
+      const hit = statusEach(ctx, ownersAround(ctx, cell, other(me.owner)), () => ({ kind: 'yeyan', n: 2 }));
+      if (hit) ctx.say(me, '9022', `周瑜在場，${hit} 名相鄰敵軍中業炎，四邊各 −2`);
+    },
+  },
+
   // 交鄰：若相鄰己方牌中同時有同陣營與不同陣營，給其中總點數最低的一張最弱邊 +2
   '1250': {
     name: '交鄰',

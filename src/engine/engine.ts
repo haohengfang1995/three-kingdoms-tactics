@@ -385,13 +385,20 @@ class Resolver implements SkillContext {
   }
 
   /** 抵抗翻面：回傳擋下的狀態名稱，沒擋下回傳 null */
-  private protect(cell: number): string | null {
+  /** 這張牌現在被比點翻面時，會不會被抵抗翻面的狀態擋下（只檢查，不消耗次數） */
+  shielded(cell: number): boolean {
+    return this.s.board[cell] ? this.protect(cell, false) !== null : false;
+  }
+
+  /** 抵抗翻面的狀態：回傳擋下的原因；consume 為 true 時消耗幕僚、紅顏的次數 */
+  private protect(cell: number, consume = true): string | null {
     const card = this.s.board[cell]!;
     if (hasStatus(card, 'jinshui')) return null;
     const ally = adjacentCells(cell).some((n) => this.s.board[n]?.owner === card.owner);
     if (hasStatus(card, 'jushou')) return '據守';
     if (ally && hasStatus(card, 'mulian')) return '幕簾';
     const use = (kind: StatusKind) => {
+      if (!consume) return;
       const st = card.statuses.find((x) => x.kind === kind)!;
       if (--st.n <= 0) card.statuses = card.statuses.filter((x) => x !== st);
     };
