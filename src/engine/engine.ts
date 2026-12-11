@@ -29,7 +29,10 @@ import type { CardInstance, CloneVanish, DeckEntry, FlipCompare, GameEvent, Game
 
 export { SIDES, neighbor, opposite, other };
 
-const clamp = (v: number) => Math.max(1, Math.min(10, v));
+/** 點數範圍 1～13，10 以上顯示為 A、J、Q、K（2026-12-11 起；原本上限 10）。突破調整仍限制在 1～10 */
+export const STAT_MIN = 1;
+export const STAT_MAX = 13;
+const clamp = (v: number) => Math.max(STAT_MIN, Math.min(STAT_MAX, v));
 
 // ───────── 卡片等級資料 ─────────
 
@@ -294,10 +297,15 @@ class Resolver implements SkillContext {
     return 0;
   }
 
+  /**
+   * 加減點。所見即所得：加減後的點數當下就限制在 1～13，超出的部分作廢，
+   * 不會留下看不見的點數（例如 K 再 +2 仍是 K，之後 −1 就變成 Q）
+   */
   adjust(card: CardInstance, delta: number, sides: readonly Side[] = SIDES) {
     const d = this.absorb(card, this.aura(card, delta));
     if (!d) return;
-    for (const sd of sides) card.mods[sd] += d;
+    const base = baseStats(card);
+    for (const sd of sides) card.mods[sd] = clamp(base[sd] + card.mods[sd] + d) - base[sd];
   }
 
   addStatus(card: CardInstance, status: Status): boolean {
@@ -781,7 +789,10 @@ class Resolver implements SkillContext {
         this.useBonus(def.owner, qun, def.uid, `${CARD_MAP[def.defId].name} 這次防守的邊 +1`);
         touched.push({ name: '群陣營加成', desc: '第一次被進攻的群雄，這次防守的邊 +1' });
       }
-      const lowerWins = mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
+      // 這次比點的加成（煙隙、壓道等）也不超過 K
+      a.atk = clamp(a.atk);
+      a.def = clamp(a.def);
+      const lowerWins =mine.some((h) => h.lowerWins) || theirs.some((h) => h.lowerWins);
       // 集智：持有方在場時，沒有技能的敵牌可被任意攻擊翻面
       const skillless = !theirs.length && this.s.board.some((c) => c?.owner === attacker && handlersOf(c).some(([, h]) => h.skilllessFall));
       // 必定翻面：先看抖M這類無條件的，再看詐降這類有條件的；記下實際決定的技能給戰報

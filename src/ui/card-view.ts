@@ -5,7 +5,7 @@ import { skillCategories, type SkillCategory } from '../engine/skill-categories'
 import { isImplemented } from '../engine/skills';
 import type { CardInstance, Status } from '../engine/types';
 import { view } from './app';
-import { esc } from './html';
+import { esc, fmt } from './html';
 import { CARD_ART, PORTRAITS } from './portraits';
 
 /** 卡片、技能、狀態的共用 HTML：選將、詳情、對戰畫面都用這裡的元件 */
@@ -61,7 +61,7 @@ export function cardHtml(card: CardInstance, values: number[], extraClass = '', 
   const v = SIDES.map((sd) => {
     const d = values[sd] - base[sd];
     const cls = d > 0 ? 'up' : d < 0 ? 'down' : '';
-    return `<span class="v v${sd} ${cls}">${values[sd] === 10 ? 'A' : values[sd]}</span>`;
+    return `<span class="v v${sd} ${cls}">${fmt(values[sd])}</span>`;
   }).join('');
   return `<div class="card owner-${card.owner === view.me ? 0 : 1} ${def.structure ? 'structure' : `fac-${def.faction}`} ${extraClass}" data-uid="${card.uid}">
     ${v}
