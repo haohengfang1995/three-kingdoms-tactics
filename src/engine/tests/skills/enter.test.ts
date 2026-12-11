@@ -431,4 +431,74 @@ describe('登場', () => {
     s = play(s, 0, 4); // 幕簾先生效，自己也加點
     expect(sum(stats(s, 4))).toBe(16);
   });
+
+  describe('關興、張苞（原創）', () => {
+    it('承志：相鄰有己方關羽時，自己最弱的兩邊各 +1', () => {
+      let s = createGame(['guanyu', 'guanxing', ...W.slice(1)], ['zhaoyun', ...W], 0);
+      s = play(s, 0, 0); // 關羽
+      s = play(s, 0, 8);
+      const [t, msgs] = step(s, 0, 1); // 關興 7/4/4/8，右、下兩邊 +1
+      expect(stats(t, 1)).toEqual([7, 5, 5, 8]);
+      expect(msgs.some((m) => m.includes('承志'))).toBe(true);
+    });
+
+    it('承志：相鄰友軍不是關羽或張苞時不發動', () => {
+      let s = createGame(['zhaoyun', 'guanxing', ...W.slice(1)], ['zhaoyun', ...W], 0);
+      s = play(s, 0, 0);
+      s = play(s, 0, 8);
+      const [t, msgs] = step(s, 0, 1);
+      expect(stats(t, 1)).toEqual([7, 4, 4, 8]);
+      expect(msgs.some((m) => m.includes('承志'))).toBe(false);
+    });
+
+    it('承矛：相鄰有己方關興時，自己最弱的兩邊各 +1', () => {
+      let s = createGame(['guanxing', 'zhangbao', ...W.slice(1)], ['zhaoyun', ...W], 0);
+      s = play(s, 0, 0); // 關興
+      s = play(s, 0, 8);
+      const [t, msgs] = step(s, 0, 1); // 張苞 8/7/4/4，下、左兩邊 +1
+      expect(stats(t, 1)).toEqual([8, 7, 5, 5]);
+      expect(msgs.some((m) => m.includes('承矛'))).toBe(true);
+    });
+
+    it('爭鋒：己方上一張出的蜀國武將還在場上，登場那一步進攻的邊 +1', () => {
+      let s = lv(createGame(['guanyu', 'zhangbao', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 1, 3);
+      s = play(s, 0, 0); // 關羽
+      s = play(s, 0, 2); // 敵方趙雲，和關羽不相鄰
+      const r = applyMove(s, { handIndex: 0, cell: 5 }); // 張苞上 8 +1 對趙雲下 6
+      const flip = r.events.find((e) => e.type === 'flip');
+      expect(flip?.type === 'flip' && flip.cmp?.atk).toBe(9);
+      expect(owner(r.state, 2)).toBe(0);
+    });
+
+    it('爭鋒：上一張出的牌已被翻走時不發動', () => {
+      let s = lv(createGame(['guanyu', 'zhangbao', ...W.slice(1)], ['zhaoyun', ...W], 0), 0, 1, 3);
+      s = play(s, 0, 0); // 關羽
+      s = play(s, 0, 1); // 趙雲左 6 > 關羽右 3，關羽被翻走
+      expect(owner(s, 0)).toBe(1);
+      const [, msgs] = step(s, 0, 5);
+      expect(msgs.some((m) => m.includes('爭鋒'))).toBe(false);
+    });
+
+    it('破陣：登場時有兩名以上相鄰敵軍，登場那一步進攻的邊 +1', () => {
+      let s = lv(createGame(['diaochan', 'zhangbao', ...W.slice(1)], ['zhaoyun', ...W], 1), 0, 1, 5);
+      s = play(s, 0, 1); // 敵方趙雲
+      s = play(s, 0, 8); // 貂蟬（群），爭鋒不會發動
+      s = play(s, 0, 3); // 敵方趙雲
+      const r = applyMove(s, { handIndex: 0, cell: 4 });
+      const flip = r.events.find((e) => e.type === 'flip');
+      expect(flip?.type === 'flip' && flip.cmp?.atk).toBe(9); // 上 8 +1 對趙雲下 6
+      expect(owner(r.state, 1)).toBe(0);
+      expect(owner(r.state, 3)).toBe(1); // 左 4 +1 = 5 仍小於 6
+    });
+
+    it('破陣：只有一名相鄰敵軍時不發動', () => {
+      let s = lv(createGame(['diaochan', 'zhangbao', ...W.slice(1)], ['zhaoyun', ...W], 1), 0, 1, 5);
+      s = play(s, 0, 1);
+      s = play(s, 0, 8);
+      s = play(s, 0, 6); // 不和第 4 格相鄰
+      const r = applyMove(s, { handIndex: 0, cell: 4 });
+      const flip = r.events.find((e) => e.type === 'flip');
+      expect(flip?.type === 'flip' && flip.cmp?.atk).toBe(8);
+    });
+  });
 });

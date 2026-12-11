@@ -50,8 +50,8 @@ export interface SkillContext {
   discard(player: Player, card: CardInstance): void;
   /** 在空格召喚一張牌；token 為 true 時是分身 */
   summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null;
-  /** 把牌變成另一名武將（重設增減與狀態） */
-  transform(card: CardInstance, defId: string, level: number): void;
+  /** 把牌變成另一名武將（重設增減與狀態）；heir 為 true 表示由犬子換將，換完會發動新武將的 onHeir */
+  transform(card: CardInstance, defId: string, level: number, opts?: { heir?: boolean }): void;
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
   /** 同 draw，但回傳實際抽到的牌（抽牌會觸發其他技能，例如典論棄牌，所以不能用手牌最後一張去猜） */
@@ -111,6 +111,8 @@ export interface SkillHandler {
   pickOne?: boolean;
   /** 鎖定技：技能失效時仍會發動 */
   locked?: boolean;
+  /** 由犬子換將成這名武將之後（繼刃、繼矛）。雙雄、妖惑等其他換將不會發動 */
+  onHeir?(ctx: SkillContext, cell: number): void;
   /** 將被比點翻面時。回傳原因字串表示擋下（可在這裡讓自己離場或換將） */
   beforeFlipped?(ctx: SkillContext, cell: number, by: number): string | null;
   /** 被攻擊時、比點之前。回傳 true 表示改由防守方反翻攻擊者，這次比點取消 */

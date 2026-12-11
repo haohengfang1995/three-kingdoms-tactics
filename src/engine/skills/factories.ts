@@ -356,7 +356,7 @@ export function heir(id: string, to: string, toName: string): SkillHandler {
     beforeFlipped(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       ctx.say(me, id, `改由${toName}取代自己`);
-      ctx.transform(me, to, me.level);
+      ctx.transform(me, to, me.level, { heir: true });
       return '犬子';
     },
   };
@@ -631,4 +631,43 @@ export function lose(ctx: SkillContext, cell: number, lost: boolean) {
   me.marks['1554:left']--;
   for (const c of ctx.s.hands[me.owner]) ctx.adjust(c, -1);
   ctx.say(me, '1554', '失去一名友軍，己方手牌四邊各 −1');
+}
+
+/** 承志、承矛：登場時若相鄰有指定的己方武將（kin 為武將 id），自己最弱的兩邊各 +1 */
+export function kinBond(id: string, name: string, kin: readonly string[]): SkillHandler {
+  return {
+    name,
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const by = ownersAround(ctx, cell, me.owner).find((n) => kin.includes(cardAt(ctx, n)!.defId));
+      if (by === undefined) return;
+      ctx.adjust(me, 1, [...SIDES].sort((a, b) => ctx.stat(cell, a) - ctx.stat(cell, b)).slice(0, 2));
+      ctx.say(me, id, `相鄰有${CARD_MAP[cardAt(ctx, by)!.defId].name}，最弱的兩邊各 +1`);
+    },
+  };
+}
+
+/** 雪恥：相鄰友軍被翻面後，自己立刻進攻相鄰敵軍（含剛被翻走的那張）。perTurn 為 false 時只發動一次 */
+export function avenge(id: string, perTurn: boolean): SkillHandler {
+  return {
+    name: '雪恥',
+    onAllyFlipped(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      if (perTurn ? !oncePerTurn(ctx, me, `${id}:turn`) : !once(me, `${id}:used`)) return;
+      ctx.say(me, id, '友軍被翻面，立刻進攻相鄰敵軍');
+      ctx.attack(cell, { reportMiss: true });
+    },
+  };
+}
+
+/** 繼刃、繼矛：父親發動犬子換成自己時，四邊各 +1。從手牌打出或其他換將不發動 */
+export function heirBonus(id: string, name: string, father: string): SkillHandler {
+  return {
+    name,
+    onHeir(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      ctx.adjust(me, 1);
+      ctx.say(me, id, `接下${father}的位置，四邊各 +1`);
+    },
+  };
 }

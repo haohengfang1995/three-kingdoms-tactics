@@ -103,4 +103,31 @@ describe('戰後', () => {
     expect(owner(s, 5)).toBe(1);
     expect(boardStat(s, 5, 3)).toBe(6);
   });
+
+  describe('關興（原創）', () => {
+    it('奪刀：登場那一步翻面一張敵軍，自己最弱的一邊 +1', () => {
+      let s = lv(createGame(['guanxing', ...W], ['zhaoyun', ...W], 1), 0, 0, 5);
+      s = play(s, 0, 3);
+      s = play(s, 0, 4); // 關興左 8 > 趙雲右 6
+      expect(owner(s, 3)).toBe(0);
+      expect(stats(s, 4)).toEqual([7, 5, 4, 8]);
+    });
+
+    it('奪刀：翻面兩張敵軍時，每次重新找最弱的一邊，共 +2', () => {
+      let s = lv(createGame(['diaochan', 'guanxing', ...W.slice(1)], ['zhaoyun', ...W], 1), 0, 1, 5);
+      s = play(s, 0, 3);
+      s = play(s, 0, 8); // 貂蟬
+      s = play(s, 0, 1);
+      s = play(s, 0, 4); // 上 7 > 6、左 8 > 6
+      expect([owner(s, 1), owner(s, 3)]).toEqual([0, 0]);
+      expect(stats(s, 4)).toEqual([7, 5, 5, 8]);
+    });
+
+    it('奪刀：沒有翻面敵軍時不發動；從手牌打出也不會發動繼刃', () => {
+      let s = lv(createGame(['guanxing', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+      const [t, msgs] = step(s, 0, 4);
+      expect(stats(t, 4)).toEqual([7, 4, 4, 8]);
+      expect(msgs).toEqual([]);
+    });
+  });
 });

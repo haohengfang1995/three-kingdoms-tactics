@@ -1,6 +1,6 @@
 import { sideToward } from '../board';
 import { cardAt, once, oncePerTurn, type SkillHandler } from '../skill-kit';
-import { dirge, rescue, unitsOf } from './factories';
+import { avenge, dirge, rescue, unitsOf } from './factories';
 
 /**
  * 技能分類「他牌被翻面：隊友或其他牌被翻面時發動」的技能，依參考技能 ID 註冊。
@@ -60,6 +60,12 @@ export const OTHERS_FLIPPED_SKILLS: Record<string, SkillHandler> = {
       ctx.attack(cell, { only: flippedCell, reportMiss: true });
     },
   },
+
+  // 雪恥（原創）：第一次有相鄰友軍被翻面後，自己立刻進攻相鄰敵軍。只發動一次
+  '9002': avenge('9002', false),
+
+  // 雪恥（原創，強化）：相鄰友軍被翻面後，自己立刻進攻相鄰敵軍。每回合一次
+  '9003': avenge('9003', true),
 
   // 護駕：身邊友軍倒戈時嘗試攻回來。每回合最多一次
   '1053': {

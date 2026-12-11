@@ -67,7 +67,7 @@
 | 登場 | 自己放上棋盤時 | `onEnter` |
 | 進攻 | 自己比點時，改變比較方式、點數或進攻範圍 | `modifyAttack`、`reach`、`lowerWins`、`skilllessFall`、`pickOne`、`removeAttacked` |
 | 戰後 | 自己比點結束後 | `afterAttack` |
-| 防守 | 自己被攻擊、快被翻面，或技能被封鎖時 | `modifyDefense`、`beforeFlipped`、`interceptAttack`、`losesTo`、`alwaysFlipped`、`removeInsteadOfFlip`、`onAttacked`、`onSilenced` |
+| 防守 | 自己被攻擊、快被翻面，或技能被封鎖時 | `modifyDefense`、`beforeFlipped`、`interceptAttack`、`losesTo`、`alwaysFlipped`、`removeInsteadOfFlip`、`onAttacked`、`onSilenced`、`onHeir` |
 | 被翻面 | 自己被翻面之後 | `onFlipped` |
 | 回合開始 | 己方或對手的回合開始時 | `onTurnStart`、`onOpponentTurnStart` |
 | 回合結束 | 己方或對手的回合結束時，含對局結束 | `onTurnEnd`、`onOpponentTurnEnd`、`onGameEnd` |

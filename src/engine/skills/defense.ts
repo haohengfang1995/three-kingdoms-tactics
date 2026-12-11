@@ -1,6 +1,6 @@
 import { adjacentCells, CORNERS, neighbor, opposite, other, SIDES } from '../board';
 import { cardAt, firstDefense, once, oncePerTurn, ownersAround, twin, type SkillHandler } from '../skill-kit';
-import { emptySides, factionAt, firstBoost, firstGuard, hasAdvisor, heir, highestSide, loyal, martyr, unitsOf } from './factories';
+import { emptySides, factionAt, firstBoost, firstGuard, hasAdvisor, heir, heirBonus, highestSide, loyal, martyr, unitsOf } from './factories';
 
 /**
  * 技能分類「防守：自己被進攻、快被翻面，或技能被封鎖時發動」的技能，依參考技能 ID 註冊。
@@ -77,6 +77,12 @@ export const DEFENSE_SKILLS: Record<string, SkillHandler> = {
   '1125': heir('1125', 'guanxing', '關興'),
 
   '1126': heir('1126', 'zhangbao', '張苞'),
+
+  // 繼刃（原創）：關羽發動犬子換成關興時，自己四邊各 +1
+  '9005': heirBonus('9005', '繼刃', '關羽'),
+
+  // 繼矛（原創）：張飛發動犬子換成張苞時，自己四邊各 +1
+  '9014': heirBonus('9014', '繼矛', '張飛'),
 
   // 英烈、忠烈1、忠烈2：遭翻面時削弱敵軍 N 點，自己離場（並抽一張）。鎖定
   '1127': martyr('1127', '英烈', 1, false),

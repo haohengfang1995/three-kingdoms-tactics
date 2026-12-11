@@ -73,6 +73,18 @@ export const AFTER_ATTACK_SKILLS: Record<string, SkillHandler> = {
     },
   },
 
+  // 奪刀（原創）：登場那一步每翻面一張敵軍，自己最弱的一邊 +1（每次重新找），最多兩次
+  '9004': {
+    name: '奪刀',
+    afterAttack(ctx, cell, flipped, _sides, entering) {
+      if (!entering || !flipped.length) return;
+      const me = cardAt(ctx, cell)!;
+      const n = Math.min(2, flipped.length);
+      for (let i = 0; i < n; i++) ctx.adjust(me, 1, [weakestSide(ctx, cell)]);
+      ctx.say(me, '9004', n === 1 ? '最弱的一邊 +1' : '最弱的一邊 +1，共 2 次');
+    },
+  },
+
   // 破浪 1105 已在 Lv1；固壘：登場當步至少翻面一張敵牌時，使身邊沒有被翻面的己方牌中最弱的一張各邊 +1
   '1109': onEntryFlip('1109', '固壘', (ctx, cell, flipped) => {
     const me = cardAt(ctx, cell)!;
