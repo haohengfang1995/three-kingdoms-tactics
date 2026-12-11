@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardStat, createGame, handStat, hasStatus, makeCard } from '../../engine';
+import { applyMove, boardStat, createGame, handStat, hasStatus, makeCard } from '../../engine';
 import { at, lv, owner, play, W } from '../helpers';
 
 /* 技能分類「常駐與工事」的技能（對應 src/engine/skills/passive.ts） */
@@ -36,6 +36,14 @@ describe('常駐與工事', () => {
     s = play(s, 0, 8);
     s = play(s, 0, 0);
     expect(s.piles[1].length).toBe(1);
+  });
+
+  it('禁宵：被擋下的抽牌，戰報寫出是哪個技能', () => {
+    let s = lv(createGame(['gaoshun', ...W], ['xunyu', ...W], 0), 0, 0, 5);
+    lv(s, 1, 0, 5); // 荀彧 Lv5：舉薦2
+    s = play(s, 0, 8);
+    const says = applyMove(s, { handIndex: 0, cell: 0 }).events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says).toContain('荀彧【舉薦2】：沒有抽到牌：受高順的【禁宵】影響不能抽牌');
   });
 
   it('嚴整：棋盤上的單位不能移位', () => {

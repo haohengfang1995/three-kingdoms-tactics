@@ -165,9 +165,13 @@ export type GameEvent =
       owner: Player; name: string;
     }
   | {
-      /** 被迫進攻友軍（離間、離心）但比點沒贏：記下雙方牌名、持有方與比點，讓戰報寫出「誰打誰、輸在哪」 */
+      /**
+       * 進攻比點沒贏，而且需要讓玩家看到結果：被迫進攻友軍（離間、離心），或護衛、護駕反攻失敗。
+       * 記下雙方牌名、持有方與比點，讓戰報寫出「誰打誰、輸在哪」
+       */
       type: 'miss'; cell: number; by: number;
-      owner: Player; name: string; byName: string;
+      /** 進攻方的持有方；targetOwner 是被進攻那張牌的持有方，省略時與 owner 相同（被迫進攻自己的友軍） */
+      owner: Player; targetOwner?: Player; name: string; byName: string;
       atkSide: Side; defSide: Side; atk: number; def: number;
       /** 點數較低者勝（謙遜） */
       lower?: boolean;

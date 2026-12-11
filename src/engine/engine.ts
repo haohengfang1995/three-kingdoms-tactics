@@ -351,8 +351,8 @@ class Resolver implements SkillContext {
         name = '護駕';
       }
       if (!name) continue;
-      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
-      this.attack(n, { only: flippedCell });
+      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻，嘗試把友軍翻回` });
+      this.attack(n, { only: flippedCell, reportMiss: true });
     }
   }
 
@@ -420,6 +420,17 @@ class Resolver implements SkillContext {
   /** 在場的牌是否阻止 player 抽牌 */
   private drawBlocked(player: Player): boolean {
     return this.s.board.some((c) => c && handlersOf(c).some(([, h]) => h.blocksDraw?.(this, c, player)));
+  }
+
+  /** player 現在抽不到牌的原因（給戰報）；抽得到時回傳 null */
+  noDrawReason(player: Player): string | null {
+    for (const c of this.s.board) {
+      const hit = c && handlersOf(c).find(([, h]) => h.blocksDraw?.(this, c, player));
+      if (hit) return `受${CARD_MAP[c.defId].name}的【${skillName(c, hit[0])}】影響不能抽牌`;
+    }
+    if (this.s.hands[player].length >= HAND_LIMIT) return '手牌已滿';
+    if (!this.s.piles[player].length) return '牌庫空了';
+    return null;
   }
 
   summon(cell: number, defId: string, owner: Player, level: number, token: boolean): CardInstance | null {
@@ -574,8 +585,7 @@ class Resolver implements SkillContext {
     // 抽到的牌可能馬上被典論棄掉
     if (drawn) return { uid: drawn.uid, text: this.s.hands[p].includes(drawn) ? '從牌庫抽 1 張' : '從牌庫抽 1 張，但馬上被棄掉' };
     const hand = this.s.hands[p];
-    // 抽不到的原因：牌庫還有牌就是手牌已滿
-    const why = this.s.piles[p].length ? '手牌已滿' : '牌庫空了';
+    const why = this.noDrawReason(p) ?? '牌庫空了';
     if (hand.length) {
       const c = hand[this.random(hand.length)];
       this.adjust(c, 1);
@@ -714,7 +724,7 @@ class Resolver implements SkillContext {
    * 讓 cell 上的牌比點。only：只攻擊那一格。forcedTo：被迫攻擊自己的友軍，翻過去的牌歸 forcedTo（離心），
    * 這種攻擊不觸發戰後與協同。
    */
-  attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player; reach?: 'arrow' } = {}): number[] {
+  attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player; reach?: 'arrow'; reportMiss?: boolean } = {}): number[] {
     const me = this.s.board[cell];
     if (!me || hasStatus(me, 'noattack')) return [];
     const mine = handlersOf(me).map(([, h]) => h);
@@ -752,6 +762,9 @@ class Resolver implements SkillContext {
       };
       for (const [id, h] of handlersOf(me)) if (h.modifyAttack) track(me, id, () => h.modifyAttack!(this, a));
       for (const [id, h] of theirPairs) if (h.modifyDefense) track(targetCard, id, () => h.modifyDefense!(this, a));
+      // 比點時的技能引發連鎖（狙擊讓目標失效 → 剛烈 → 自己被翻、悲歌離場）後，這次比點不再算數
+      if (!forced && (this.s.board[cell] !== me || me.owner !== attacker)) return [];
+      if (this.s.board[a.target] !== targetCard || targetCard.owner !== victim) continue;
       // 陣營加成・群開局：第一次被攻擊的群雄防守邊 +1
       const def = this.s.board[a.target]!;
       const qun = isGeneral(def) && CARD_MAP[def.defId].faction === 'qun' ? this.bonusOf(def.owner, 'qun', 'opening') : null;
@@ -779,12 +792,17 @@ class Resolver implements SkillContext {
           else if (theirRule) touched.push(skillInfo(targetCard, theirRule[0]));
         }
         if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
+        // 打到不相鄰的牌：寫出是哪個技能讓這次進攻打得到（雷擊、箭矢等），否則戰報看起來像隔空翻面
+        if (!a.adjacent) {
+          const reacher = handlersOf(me).find(([, h]) => h.reach === reach);
+          if (reacher) touched.unshift(skillInfo(me, reacher[0]));
+        }
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
-      } else if (forced) {
-        // 被迫進攻沒贏：一般進攻失敗不記，被迫的要讓玩家看到「誰打了誰、為什麼沒翻」
+      } else if (forced || opts.reportMiss) {
+        // 一般進攻失敗不記；被迫進攻與護衛、護駕反攻要讓玩家看到「誰打了誰、為什麼沒翻」
         this.events.push({
-          type: 'miss', cell: a.target, by: cell, owner: me.owner,
+          type: 'miss', cell: a.target, by: cell, owner: me.owner, ...(forced ? {} : { targetOwner: targetCard.owner }),
           name: CARD_MAP[targetCard.defId].name, byName: CARD_MAP[me.defId].name,
           atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, lower: lowerWins || undefined,
         });

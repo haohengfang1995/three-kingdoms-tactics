@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。修改參考技能表 `docs/allskills.md` 後，執行 `npm run gen:catalogue` 重新產生網頁使用的技能索引。`npm run sim` 讓兩個貪心 AI 用隨機牌組大量對打，輸出武將、陣營、陣營加成與先後攻的勝率（參數與計分規則見 [sim.ts](src/engine/sim.ts) 和 [scripts/sim.ts](scripts/sim.ts)）。
+開啟 Vite 在終端顯示的網址。`npm test` 執行規則測試，`npm run build` 執行型別檢查並產生靜態網站。修改參考技能表 `docs/allskills.md` 後，執行 `npm run gen:catalogue` 重新產生網頁使用的技能索引。`npm run sim` 讓兩個貪心 AI 用隨機牌組大量對打，輸出武將、陣營、陣營加成與先後攻的勝率（參數與計分規則見 [sim.ts](src/engine/sim.ts) 和 [scripts/sim.ts](scripts/sim.ts)）。`npm run sim:deck -- search --faction wei` 找出某陣營最強的 8 人陣容（貪心 AI 初篩、窮舉組合，再用困難 AI 驗證），`npm run sim:deck -- eval --deck id1,…,id8` 比較指定陣容（參數見 [scripts/deck-sim.ts](scripts/deck-sim.ts)）。
 
 ## 目前功能
 
@@ -39,6 +39,7 @@ npm run dev
 | 遊戲說明視窗（規則、技能清單、狀態圖示） | [src/ui/help.ts](src/ui/help.ts) |
 | AI 選步 | [src/engine/ai.ts](src/engine/ai.ts) |
 | 平衡模擬（`npm run sim`，不打包進網頁） | [src/engine/sim.ts](src/engine/sim.ts)、[scripts/sim.ts](scripts/sim.ts) |
+| 陣容模擬（`npm run sim:deck`，不打包進網頁） | [src/engine/deck-sim.ts](src/engine/deck-sim.ts)、[scripts/deck-sim.ts](scripts/deck-sim.ts) |
 | 引擎測試（規則、資料、整局；技能測試依分類分檔，對應 `src/engine/skills/`） | [src/engine/tests/](src/engine/tests/helpers.ts) |
 | 好友對戰伺服器（房間、通訊格式、連線） | [src/duel/rooms.ts](src/duel/rooms.ts)、[src/duel/protocol.ts](src/duel/protocol.ts)、[src/duel/client.ts](src/duel/client.ts)、[server/duel-server.ts](server/duel-server.ts) |
 | 各等級點數、技能與換圖 | [src/engine/levels.ts](src/engine/levels.ts) |

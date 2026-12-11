@@ -56,6 +56,8 @@ export interface SkillContext {
   draw(player: Player, n: number, filter?: (card: CardInstance) => boolean): number;
   /** 同 draw，但回傳實際抽到的牌（抽牌會觸發其他技能，例如典論棄牌，所以不能用手牌最後一張去猜） */
   drawCards(player: Player, n: number, filter?: (card: CardInstance) => boolean): CardInstance[];
+  /** player 現在抽不到牌的原因（禁宵等技能、手牌已滿、牌庫空了），給戰報用；抽得到時回傳 null */
+  noDrawReason(player: Player): string | null;
   /** 把場上的牌移到空格並重新入場（登場技能與登場比點）；to 等於 from 時原地重新入場。回傳翻轉的格子 */
   reenter(from: number, to: number): number[];
   /** 把場上的牌移到空格；嚴整在場或目標有牌時失敗 */
@@ -70,7 +72,8 @@ export interface SkillContext {
    * 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo；
    * reach 指定時改用這個攻擊範圍。回傳被翻轉的格子
    */
-  attack(cell: number, opts?: { only?: number; forcedTo?: Player; reach?: 'arrow' }): number[];
+  /** reportMiss：比點沒贏時也寫進戰報（反攻類技能用，讓玩家看到失敗的原因） */
+  attack(cell: number, opts?: { only?: number; forcedTo?: Player; reach?: 'arrow'; reportMiss?: boolean }): number[];
   /** 記錄技能發動訊息 */
   say(card: CardInstance, skillId: string, text: string): void;
 }
@@ -257,7 +260,7 @@ export function king(id: string, name: string, faction: Faction): SkillHandler {
       const n = ownersAround(ctx, cell, me.owner).filter((a) => CARD_MAP[cardAt(ctx, a)!.defId].faction === faction).length;
       if (!n) return;
       const got = ctx.draw(me.owner, n);
-      ctx.say(me, id, got ? `相鄰 ${n} 名同陣營友軍，抽 ${got} 張` : `相鄰 ${n} 名同陣營友軍，但手牌已滿或牌庫已空`);
+      ctx.say(me, id, got ? `相鄰 ${n} 名同陣營友軍，抽 ${got} 張` : `相鄰 ${n} 名同陣營友軍，但${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
     },
   };
 }

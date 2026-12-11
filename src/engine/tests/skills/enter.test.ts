@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, legalCells, makeCard, viewFor } from '../../engine';
 import { at, lv, owner, play, seedsFor, stats, step, sum, W } from '../helpers';
+import { levelOf } from '../../levels';
 
 /* 技能分類「登場」的技能（對應 src/engine/skills/enter.ts） */
 
@@ -25,13 +26,20 @@ describe('登場', () => {
     expect(handStat(s.hands[0][0], 0)).toBe(6);
   });
 
-  it('勇冠：按手牌張數加點，之後己方回合開始扣 1', () => {
+  it('劍圍（原名勇冠）：按手牌張數加點，之後己方回合開始扣 1', () => {
     let s = createGame(['zhangliao', ...W], ['zhaoyun', ...W], 0);
     s = play(s, 0, 4);
     expect(boardStat(s, 4, 0)).toBe(7);
     s = play(s, 0, 0);
     s = play(s, 0, 8);
     expect(boardStat(s, 4, 0)).toBe(6);
+  });
+
+  it('劍圍：圖鑑與戰報用本專案的名稱，不用參考原名', () => {
+    expect(levelOf('zhangliao', 5)?.skills.map((k) => k.name)).toContain('劍圍');
+    const s = createGame(['zhangliao', ...W], ['zhaoyun', ...W], 0);
+    const says = applyMove(s, { handIndex: 0, cell: 4 }).events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says).toContain('張遼【劍圍】：依手牌 4 張，四邊各 +4');
   });
 
   it('先登、破浪：第一張牌右下 +1；友軍進場再扣 1', () => {
@@ -312,6 +320,18 @@ describe('登場', () => {
     s = play(s, 0, 2); // 關羽左 7 > 趙雲右 6 → 程普右 7 > 趙雲左 6 翻回
     expect(owner(s, 1)).toBe(0);
     expect(hasStatus(s.board[0]!, 'huwei')).toBe(false);
+  });
+
+  it('整帆：護衛反攻比點沒贏時，戰報寫出沒能翻回與比點', () => {
+    let s = lv(createGame(['guanyu', 'chengpu', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(1)], 0), 0, 1, 2);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 0); // 程普：自己與 1 號關羽取得護衛
+    const r = applyMove(s, { handIndex: 0, cell: 2 }); // 關羽左 7 > 關羽右 3 → 程普右 7 沒有大於 關羽左 7
+    expect(owner(r.state, 1)).toBe(1);
+    const says = r.events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says).toContain('程普【護衛】：反攻，嘗試把友軍翻回');
+    expect(r.events).toContainEqual({ type: 'miss', cell: 1, by: 0, owner: 0, targetOwner: 1, name: '關羽', byName: '程普', atkSide: 1, defSide: 3, atk: 7, def: 7 });
   });
 
   it('嘲諷：對方下一張牌必須放在身旁', () => {

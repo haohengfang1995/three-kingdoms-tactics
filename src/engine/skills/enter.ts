@@ -224,9 +224,9 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     },
   },
 
-  // 勇冠：登場時自己按手牌張數加點，往後己方回合開始時扣 1 點
+  // 劍圍（參考原名勇冠）：登場時自己按手牌張數加點，往後己方回合開始時扣 1 點
   '1061': {
-    name: '勇冠',
+    name: '劍圍',
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const n = ctx.s.hands[me.owner].length;
@@ -884,7 +884,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       if (ctx.s.hands[me.owner].length >= ctx.s.hands[other(me.owner)].length) return;
       const got = ctx.draw(me.owner, 1);
-      ctx.say(me, '1192-liubei', got ? '手牌比對手少，抽 1 張' : '手牌比對手少，但牌庫已空');
+      ctx.say(me, '1192-liubei', got ? '手牌比對手少，抽 1 張' : `手牌比對手少，但${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
     },
   },
 

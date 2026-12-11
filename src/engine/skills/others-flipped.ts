@@ -56,8 +56,8 @@ export const OTHERS_FLIPPED_SKILLS: Record<string, SkillHandler> = {
     onAllyFlipped(ctx, cell, flippedCell) {
       const me = cardAt(ctx, cell)!;
       if (me.flipped || !once(me, '1051:used')) return;
-      ctx.say(me, '1051', '反攻把友軍翻回');
-      ctx.attack(cell, { only: flippedCell });
+      ctx.say(me, '1051', '反攻，嘗試把友軍翻回');
+      ctx.attack(cell, { only: flippedCell, reportMiss: true });
     },
   },
 
@@ -67,8 +67,8 @@ export const OTHERS_FLIPPED_SKILLS: Record<string, SkillHandler> = {
     onAllyFlipped(ctx, cell, flippedCell) {
       const me = cardAt(ctx, cell)!;
       if (!oncePerTurn(ctx, me, '1053:turn')) return;
-      ctx.say(me, '1053', '攻回倒戈的友軍');
-      ctx.attack(cell, { only: flippedCell });
+      ctx.say(me, '1053', '進攻倒戈的友軍，嘗試翻回');
+      ctx.attack(cell, { only: flippedCell, reportMiss: true });
     },
   },
 

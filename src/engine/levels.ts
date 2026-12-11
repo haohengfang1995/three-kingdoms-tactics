@@ -1,5 +1,5 @@
 import { CARD_MAP, CARDS } from './cards';
-import { CARD_SKILL_SUPPLEMENTS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import { CARD_SKILL_SUPPLEMENTS, SKILL_RENAMES, SKILL_SUPPLEMENTS } from './level-skill-supplements';
 import type { CatalogueSkill } from './skill-catalogue';
 import { SKILL_CATALOGUE } from './skill-catalogue.data';
 import { SKILL_TEXT } from './skill-text';
@@ -92,14 +92,14 @@ export interface LevelData {
 /** 每名武將 Lv2、Lv3、Lv4、Lv5 四格；null 表示尚未設定 */
 type Upgrades = [LevelData | null, LevelData | null, LevelData | null, LevelData | null];
 
-/** 參考表的技能轉成畫面用的技能：說明一律用 skill-text.ts；查不到說明的 ID 換成原創補案 */
+/** 參考表的技能轉成畫面用的技能：說明一律用 skill-text.ts；查不到說明的 ID 換成原創補案；改名的技能用 SKILL_RENAMES 的名稱 */
 function toLevelSkill(k: CatalogueSkill): LevelSkill {
   if ('unknown' in k) {
     // 原創補案只在文件記錄，畫面上不標示 ID 與「原創補案」
     const supplement = SKILL_SUPPLEMENTS[k.id];
     return supplement ? { ...supplement, id: k.id } : { id: k.id, name: '未知技能', desc: '原版效果待確認。' };
   }
-  return { id: k.id, name: k.name, desc: (k.id && SKILL_TEXT[k.id]) || '原版效果待確認。' };
+  return { id: k.id, name: (k.id && SKILL_RENAMES[k.id]) || k.name, desc: (k.id && SKILL_TEXT[k.id]) || '原版效果待確認。' };
 }
 
 function catalogueSkills(id: string, level: number): LevelSkill[] {

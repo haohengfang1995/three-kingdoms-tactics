@@ -4,3 +4,4 @@ dist
 .idea/
 .claude/reference-terms.txt
 .claude/settings.local.json
+.playwright-mcp/

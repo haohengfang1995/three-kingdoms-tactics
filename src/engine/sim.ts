@@ -55,7 +55,7 @@ export interface SimResult {
 }
 
 /** mulberry32 */
-function rng(seed: number) {
+export function rng(seed: number) {
   let t = seed >>> 0;
   return () => {
     t = (t + 0x6d2b79f5) | 0;

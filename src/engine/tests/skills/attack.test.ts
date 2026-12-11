@@ -86,4 +86,20 @@ describe('進攻', () => {
     expect(at(s, 5)).toBe('zhangjiao');
     expect(s.board[3]).toBeNull();
   });
+
+  it('狙擊引發剛烈連鎖，黃忠在比點途中離場時不出錯，也不會翻掉目標', () => {
+    // 平衡模擬找到的對局：黃忠箭矢打夏侯惇，狙擊讓它失效 → 剛烈全體進攻 → 龐德翻走黃忠 → 甄姬悲歌讓黃忠離場
+    const e = (ids: string[]) => ids.map((id) => ({ id, level: 5 }));
+    let s = createGame(
+      e(['caoren', 'zhanghe', 'dianwei', 'jiaxu', 'xiahoudun', 'xuhuang', 'guojia', 'yujin']),
+      e(['caopi', 'pangde', 'huangzhong', 'zhurong', 'sunquan', 'fazheng', 'xushu', 'zhenji']),
+      1,
+      70706861,
+    );
+    for (const [h, c] of [[1, 2], [1, 1], [0, 0], [3, 3], [0, 8]]) s = play(s, h, c);
+    expect(at(s, 3)).toBe('xiahoudun');
+    s = play(s, 2, 5); // 黃忠
+    expect(s.board[5]).toBeNull();
+    expect(owner(s, 3)).toBe(0);
+  });
 });
