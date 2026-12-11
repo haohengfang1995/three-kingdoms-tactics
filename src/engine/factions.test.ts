@@ -70,8 +70,10 @@ describe('陣營加成：開局', () => {
   it('蜀：牌庫空了改為隨機一張手牌四邊 +1', () => {
     let s = setup(SHU5, NONE, ['liushan', 'zhaoyun'], ['machao', S]);
     s = step(s, 0, 4)[0];
-    s = step(s, 0, 3)[0];
+    const [next, says] = step(s, 0, 3);
+    s = next;
     expect(handStat(s.hands[0][0], 0)).toBe(7); // 趙雲 6 → 7
+    expect(says.some((t) => t.includes('牌庫空了，改為手牌 趙雲 四邊各 +1'))).toBe(true);
   });
 
   it('吳：第一張登場的吳將四邊 +1，第二張沒有', () => {

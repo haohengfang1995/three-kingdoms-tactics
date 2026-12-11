@@ -44,9 +44,8 @@ export function duelEvents(s: GameState, events: GameEvent[], p: Player): GameEv
   const names = [...new Set(hidden)].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // 牌名後面要接空白或句尾，避免只遮到較長牌名的一部分
   const re = new RegExp(`手牌 (${names.join('|')})(?= |$)`, 'g');
-  const all = [...s.board, ...s.hands[0], ...s.hands[1], ...s.piles[0], ...s.piles[1]];
-  /** 事件屬於哪一方：陣營加成等玩家效果看 player，技能看發動的那張牌 */
-  const ownerOf = (e: Extract<GameEvent, { type: 'skill' }>) => e.player ?? all.find((c) => c?.uid === e.uid)?.owner;
+  /** 事件屬於哪一方：陣營加成等玩家效果看 player，技能看發動當下那張牌的持有方 */
+  const ownerOf = (e: Extract<GameEvent, { type: 'skill' }>) => e.player ?? e.owner;
   return events.map((e) => (e.type === 'skill' && ownerOf(e) === foe ? { ...e, text: e.text.replace(re, '手牌 一張牌') } : e));
 }
 

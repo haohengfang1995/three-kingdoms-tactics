@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, legalCells, makeCard, viewFor } from '../../engine';
-import { at, lv, owner, play, seedsFor, stats, sum, W } from '../helpers';
+import { at, lv, owner, play, seedsFor, stats, step, sum, W } from '../helpers';
 
 /* 技能分類「登場」的技能（對應 src/engine/skills/enter.ts） */
 
@@ -165,6 +165,33 @@ describe('登場', () => {
     expect(owner(s, 1)).toBe(1);
   });
 
+  it('離心：戰報寫出被迫進攻的牌與它的友軍；翻面記下進攻那張牌原本的持有方', () => {
+    let s = createGame(['zhaoyun', 'diaochan', ...W.slice(1)], ['guanyu', 'xiaoqiao', ...W.slice(1)], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 6);
+    s = play(s, 0, 2); // 小喬
+    const { events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(events).toContainEqual(expect.objectContaining({ type: 'skill', text: '貂蟬【離心】：迫使 關羽 進攻它旁邊的友軍 小喬' }));
+    expect(events).toContainEqual(expect.objectContaining({ type: 'flip', cell: 2, to: 0, byName: '關羽', byOwner: 1 }));
+  });
+
+  it('離心：被迫進攻沒贏時，戰報記下比點', () => {
+    let s = createGame(['zhaoyun', 'diaochan', ...W.slice(1)], ['guanyu', ...W], 1);
+    s = play(s, 0, 1); // 關羽
+    s = play(s, 0, 6);
+    s = play(s, 0, 2); // 趙雲：左 6 擋得住關羽右 3
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect(owner(state, 2)).toBe(1);
+    expect(events).toContainEqual({ type: 'miss', cell: 2, by: 1, owner: 1, name: '趙雲', byName: '關羽', atkSide: 1, defSide: 3, atk: 3, def: 6 });
+  });
+
+  it('離心：被迫的牌旁邊沒有友軍時，戰報說明沒有進攻', () => {
+    let s = createGame(['diaochan', ...W], ['guanyu', ...W], 1);
+    s = play(s, 0, 1); // 關羽
+    const [, texts] = step(s, 0, 0);
+    expect(texts).toContain('貂蟬【離心】：迫使 關羽 進攻它的友軍，但它旁邊沒有友軍');
+  });
+
   it('分身：一半機會召喚分身，分身被翻面前消失', () => {
     const { hit, miss } = seedsFor((seed) => {
       let s = createGame(['zuoci', ...W], ['zhaoyun', ...W], 0, seed);
@@ -258,9 +285,13 @@ describe('登場', () => {
   it('奇襲：與唯一的相鄰敵人互換位置', () => {
     let s = lv(createGame(['weiyan', ...W], ['diaochan', ...W], 1), 0, 0, 3);
     s = play(s, 0, 1);
-    s = play(s, 0, 0);
-    expect([at(s, 0), at(s, 1)]).toEqual(['diaochan', 'weiyan']);
-    expect(owner(s, 0)).toBe(0);
+    const { state, events } = applyMove(s, { handIndex: 0, cell: 0 });
+    expect([at(state, 0), at(state, 1)]).toEqual(['diaochan', 'weiyan']);
+    expect(owner(state, 0)).toBe(0);
+    // 戰報先寫技能（含對象），再寫移動
+    const skill = events.findIndex((e) => e.type === 'skill' && e.text === '魏延【奇襲】：與唯一的相鄰敵軍 貂蟬 互換位置');
+    expect(skill).toBeGreaterThanOrEqual(0);
+    expect(skill).toBeLessThan(events.findIndex((e) => e.type === 'move'));
   });
 
   it('衝陣、奮迅：朝隔格的敵人移動，移動時加 1 點', () => {
@@ -298,7 +329,9 @@ describe('登場', () => {
     s = play(s, 0, 0);
     s = play(s, 0, 1); // 關羽左 7 > 趙雲右 6
     expect(owner(s, 0)).toBe(1);
-    s = play(s, 0, 8); // 甄姬
+    const [next, says] = step(s, 0, 8); // 甄姬
+    s = next;
+    expect(says).toContain('甄姬【洛神】：收回已倒戈到對手那邊的 趙雲，再出一次牌');
     expect(s.board[0]).toBeNull();
     expect(s.turn).toBe(0);
   });

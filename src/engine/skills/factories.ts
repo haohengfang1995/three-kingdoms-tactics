@@ -600,14 +600,24 @@ export function sow(id: string, n: number): SkillHandler {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const pool = ownersAround(ctx, cell, other(me.owner)).filter((f) => !CARD_MAP[cardAt(ctx, f)!.defId].female);
-      let k = 0;
-      for (; k < n && pool.length; k++) {
+      for (let k = 0; k < n && pool.length; k++) {
         const f = pool.splice(ctx.random(pool.length), 1)[0];
-        if (cardAt(ctx, f)?.owner === other(me.owner)) ctx.attack(f, { forcedTo: me.owner });
+        if (cardAt(ctx, f)?.owner === other(me.owner)) forceAttack(ctx, me, id, f);
       }
-      if (k) ctx.say(me, id, `迫使 ${k} 名相鄰敵軍進攻它們的友軍`);
     },
   };
+}
+
+/**
+ * 離間、離心：迫使 f 上的敵軍進攻它自己的友軍，翻到的牌歸 me 這一方。
+ * 戰報先寫「迫使誰進攻哪些友軍」，比點結果由引擎的翻面／沒翻面事件接著寫出。
+ */
+export function forceAttack(ctx: SkillContext, me: CardInstance, id: string, f: number) {
+  const name = CARD_MAP[cardAt(ctx, f)!.defId].name;
+  const friends = ownersAround(ctx, f, cardAt(ctx, f)!.owner).map((n) => CARD_MAP[cardAt(ctx, n)!.defId].name);
+  if (!friends.length) return ctx.say(me, id, `迫使 ${name} 進攻它的友軍，但它旁邊沒有友軍`);
+  ctx.say(me, id, `迫使 ${name} 進攻它旁邊的友軍 ${friends.join('、')}`);
+  ctx.attack(f, { forcedTo: me.owner });
 }
 
 /** 盟主：失去一名友軍時，扣回一點先前給的手牌加成 */

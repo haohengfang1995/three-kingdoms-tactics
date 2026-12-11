@@ -81,6 +81,21 @@ describe('防守', () => {
     expect(owner(s, 1)).toBe(0);
   });
 
+  it('剛烈：登場技能讓它失效時，等登場的牌結算完自己的登場技能才進攻', () => {
+    // 電腦的趙雲（6/6/6/6）在中央、Lv5 夏侯惇在下方；你的 Lv5 司馬懿登場在左方，右邊只有 4
+    // 定論讓夏侯惇失效 → 剛烈排隊；司馬懿先拿到據守1，剛烈的進攻才被擋下
+    const s = createGame(['simayi', ...W], W, 0);
+    s.hands[0][0].level = 5;
+    s.board[4] = makeCard('zhaoyun', 1);
+    s.board[7] = makeCard('xiahoudun', 1, 5);
+    const [next, says] = step(s, 0, 3);
+    expect(owner(next, 3)).toBe(0);
+    const guard = says.findIndex((t) => t.includes('【據守1】'));
+    const gangLie = says.findIndex((t) => t.includes('【剛烈】'));
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(gangLie).toBeGreaterThan(guard);
+  });
+
   it('魏屏：相鄰魏將讓防守邊加點', () => {
     let s = lv(createGame(['caocao', 'xiahoudun', ...W.slice(1)], ['soldier', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 2);
     s = play(s, 0, 4);

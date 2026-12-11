@@ -57,8 +57,10 @@ export const OTHERS_ENTER_SKILLS: Record<string, SkillHandler> = {
       if (t.owner === me.owner || sideToward(cell, entered) === null) return;
       const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => n !== entered);
       if (foes.length) return;
-      ctx.say(me, '1976', '搶先進攻');
-      return ctx.attack(cell, { only: entered }).includes(entered);
+      ctx.say(me, '1976', `搶先進攻 ${CARD_MAP[t.defId].name}`);
+      const hit = ctx.attack(cell, { only: entered }).includes(entered);
+      if (!hit && cardAt(ctx, entered) === t) ctx.say(me, '1976', `沒能把 ${CARD_MAP[t.defId].name} 翻面`);
+      return hit;
     },
   },
 
@@ -95,9 +97,12 @@ export const OTHERS_ENTER_SKILLS: Record<string, SkillHandler> = {
     name: '警戒',
     onOtherEnter(ctx, cell, entered) {
       const me = cardAt(ctx, cell)!;
-      if (cardAt(ctx, entered)!.owner === me.owner || sideToward(cell, entered) === null) return;
-      ctx.say(me, '1111', '搶先進攻');
-      return ctx.attack(cell, { only: entered }).includes(entered);
+      const t = cardAt(ctx, entered)!;
+      if (t.owner === me.owner || sideToward(cell, entered) === null) return;
+      ctx.say(me, '1111', `搶先進攻 ${CARD_MAP[t.defId].name}`);
+      const hit = ctx.attack(cell, { only: entered }).includes(entered);
+      if (!hit && cardAt(ctx, entered) === t) ctx.say(me, '1111', `沒能把 ${CARD_MAP[t.defId].name} 翻面`);
+      return hit;
     },
   },
 
@@ -124,14 +129,17 @@ export const OTHERS_ENTER_SKILLS: Record<string, SkillHandler> = {
     name: '狙殺',
     onOtherEnter(ctx, cell, entered) {
       const me = cardAt(ctx, cell)!;
-      if (cardAt(ctx, entered)!.owner === me.owner) return;
+      const t = cardAt(ctx, entered)!;
+      if (t.owner === me.owner) return;
       const side = SIDES.find((sd) => {
         const mid = neighbor(cell, sd);
         return mid !== null && !cardAt(ctx, mid) && neighbor(mid, sd) === entered;
       });
       if (side === undefined) return;
-      ctx.say(me, '1816', '搶先進攻隔一格的敵軍');
-      return ctx.attack(cell, { only: entered, reach: 'arrow' }).includes(entered);
+      ctx.say(me, '1816', `搶先進攻隔一格的敵軍 ${CARD_MAP[t.defId].name}`);
+      const hit = ctx.attack(cell, { only: entered, reach: 'arrow' }).includes(entered);
+      if (!hit && cardAt(ctx, entered) === t) ctx.say(me, '1816', `沒能把 ${CARD_MAP[t.defId].name} 翻面`);
+      return hit;
     },
   },
 

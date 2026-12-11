@@ -118,3 +118,16 @@ describe('送回手牌', () => {
     expect(state.hands[0].map((c) => c.defId)).toContain('guanyu');
   });
 });
+
+describe('試算不影響真正的局面', () => {
+  it('AI 試算走法後，據守2 的剩餘回合不變', () => {
+    let s = createGame(['caoren', ...W], [...W, 'zhaoyun'], 0);
+    s.hands[0][0].level = 5;
+    s = play(s, 0, 4);
+    const until = () => s.board[4]!.statuses.find((st) => st.kind === 'jushou')?.until;
+    expect(until()?.count).toBe(2);
+    // 對手試算三種走法（每種都會跑到己方回合開始的到期檢查），但沒有真的出牌
+    for (const c of [0, 1, 2]) applyMove(s, { handIndex: 0, cell: c });
+    expect(until()?.count).toBe(2);
+  });
+});

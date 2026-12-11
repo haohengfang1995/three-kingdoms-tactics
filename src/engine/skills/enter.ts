@@ -2,7 +2,7 @@ import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
 import { cardAt, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
-import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
+import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
 
 /**
  * 技能分類「登場：自己放上棋盤時發動」的技能，依參考技能 ID 註冊。
@@ -92,8 +92,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner)).filter((n) => !CARD_MAP[cardAt(ctx, n)!.defId].female);
       if (foes.length !== 1) return;
-      ctx.say(me, '1480', '迫使相鄰敵軍進攻它的友軍');
-      ctx.attack(foes[0], { forcedTo: me.owner });
+      forceAttack(ctx, me, '1480', foes[0]);
     },
   },
 
@@ -715,8 +714,10 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const foes = ownersAround(ctx, cell, other(me.owner));
-      if (foes.length !== 1 || !ctx.swap(cell, foes[0])) return;
-      ctx.say(me, '1971', '與唯一的相鄰敵軍互換位置');
+      if (foes.length !== 1 || !ctx.canMove()) return;
+      // 先記技能再換位，戰報才會先寫技能、再寫移動
+      ctx.say(me, '1971', `與唯一的相鄰敵軍 ${CARD_MAP[cardAt(ctx, foes[0])!.defId].name} 互換位置`);
+      ctx.swap(cell, foes[0]);
     },
   },
 
@@ -726,8 +727,9 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const allies = ownersAround(ctx, cell, me.owner);
-      if (allies.length !== 1 || !ctx.swap(cell, allies[0])) return;
-      ctx.say(me, '1094', '與唯一的相鄰友軍換格');
+      if (allies.length !== 1 || !ctx.canMove()) return;
+      ctx.say(me, '1094', `與唯一的相鄰友軍 ${CARD_MAP[cardAt(ctx, allies[0])!.defId].name} 換格`);
+      ctx.swap(cell, allies[0]);
     },
   },
 
@@ -789,9 +791,10 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const at = ctx.s.board.findIndex((c, i) => c?.uid === uid && i !== cell);
       if (at < 0) return;
       const defected = cardAt(ctx, at)!.owner !== me.owner;
+      const name = CARD_MAP[cardAt(ctx, at)!.defId].name;
       ctx.returnToHand(at, me.owner);
       if (defected) ctx.s.effects[me.owner].extraTurn = true;
-      ctx.say(me, '1003', defected ? '收回已倒戈到對手那邊的牌，再出一次牌' : '收回己方上一張出牌');
+      ctx.say(me, '1003', defected ? `收回已倒戈到對手那邊的 ${name}，再出一次牌` : `收回己方上一張出牌 ${name}`);
     },
   },
 
@@ -919,7 +922,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       const targets = [...unitsOf(ctx, me.owner, cell), cell].filter((n) => hasAdvisor(ctx, cardAt(ctx, n)!));
       if (!targets.length) return;
       for (const n of targets) ctx.adjust(cardAt(ctx, n)!, 1, [weakestSide(ctx, n)]);
-      ctx.say(me, '1195-zhangzhao', `${targets.length} 名帶幕僚的己方牌最弱的一邊 +1`);
+      ctx.say(me, '1195-zhangzhao', `${targets.length} 名帶幕僚或幕簾的己方牌最弱的一邊 +1`);
     },
   },
 };

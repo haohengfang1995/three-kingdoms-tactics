@@ -147,9 +147,31 @@ export type GameEvent =
       type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player;
       /** 比點造成的翻轉：實際比較的邊與點數（經過技能修正後），以及影響這次比點的技能名稱 */
       cmp?: FlipCompare;
+      /** 翻面當下被翻的牌與進攻方的牌名（同一步之後可能離場或換成別的牌，戰報不能事後查） */
+      name: string; byName?: string;
+      /** 進攻的牌不屬於拿到牌的一方時（離間迫使敵軍打自己人），進攻那張牌的持有方 */
+      byOwner?: Player;
     }
-  | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
-  | { type: 'blocked'; cell: number; by: number; reason: string }
+  | {
+      type: 'skill'; uid: number; text: string;
+      /** 事件發生當下這張牌屬於哪一方；同一步之後可能又被翻走，戰報要用這個值，不能事後查 */
+      owner: Player;
+      /** 陣營加成等玩家層級的效果：發動的玩家 */
+      player?: Player;
+    }
+  | {
+      type: 'blocked'; cell: number; by: number; reason: string;
+      /** 擋下時這張牌的持有方與牌名（之後可能被翻走，或像犬子那樣換成別的牌） */
+      owner: Player; name: string;
+    }
+  | {
+      /** 被迫進攻友軍（離間、離心）但比點沒贏：記下雙方牌名、持有方與比點，讓戰報寫出「誰打誰、輸在哪」 */
+      type: 'miss'; cell: number; by: number;
+      owner: Player; name: string; byName: string;
+      atkSide: Side; defSide: Side; atk: number; def: number;
+      /** 點數較低者勝（謙遜） */
+      lower?: boolean;
+    }
   | { type: 'leave'; cell: number; uid: number; name: string }
   | { type: 'summon'; cell: number; uid: number; name: string }
   | { type: 'draw'; player: Player; count: number }

@@ -194,8 +194,8 @@ describe('好友對戰戰報', () => {
     const name = (c: typeof foeCard) => CARDS.find((d) => d.id === c.defId)!.name;
     const text = `手牌 ${name(foeCard)} 四邊各 +1`;
     const events = [
-      { type: 'skill' as const, uid: 0, player: 1 as const, text },
-      { type: 'skill' as const, uid: 0, player: 0 as const, text },
+      { type: 'skill' as const, uid: 0, owner: 1 as const, player: 1 as const, text },
+      { type: 'skill' as const, uid: 0, owner: 0 as const, player: 0 as const, text },
     ];
     const seen = duelEvents(s, events, 0);
     expect(seen[0]).toMatchObject({ text: '手牌 一張牌 四邊各 +1' });
@@ -208,7 +208,7 @@ describe('好友對戰戰報', () => {
   it('只遮完整的牌名，不會遮到較長牌名的一部分', () => {
     const s = createGame(deckA, deckB, 0, 1);
     const n = CARDS.find((d) => d.id === s.hands[1][0].defId)!.name;
-    const events = [{ type: 'skill' as const, uid: 0, player: 1 as const, text: `手牌 ${n}之子 四邊各 +1` }];
+    const events = [{ type: 'skill' as const, uid: 0, owner: 1 as const, player: 1 as const, text: `手牌 ${n}之子 四邊各 +1` }];
     expect(duelEvents(s, events, 0)[0]).toMatchObject({ text: `手牌 ${n}之子 四邊各 +1` });
   });
 });

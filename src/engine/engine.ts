@@ -192,7 +192,8 @@ export function cloneState(s: GameState): GameState {
     ...c,
     mods: [...c.mods] as Stats,
     marks: { ...c.marks },
-    statuses: c.statuses.map((st) => ({ ...st })),
+    // until 也要複製：expire() 會直接改 until.count，共用的話 AI 試算會扣到真正的局面
+    statuses: c.statuses.map((st) => ({ ...st, until: st.until && { ...st.until } })),
   });
   return {
     board: s.board.map((c) => (c ? cc(c) : null)),
@@ -230,6 +231,29 @@ const REACH_ORDER: Reach[] = ['line', 'arrowThrough', 'arrow', 'pierce'];
 
 class Resolver implements SkillContext {
   constructor(readonly s: GameState, readonly events: GameEvent[]) {}
+
+  /**
+   * 登場技能結算期間觸發的「失去技能」反應（剛猛、剛烈）先排隊，
+   * 等登場的牌把自己的登場技能全部結算完、比點之前再發動。
+   * 例如司馬懿【定論】讓夏侯惇失效時，【剛烈】要等司馬懿拿到【據守1】、【陣列】加完點才進攻。
+   */
+  private silencedQueue: CardInstance[] | null = null;
+
+  /** 在 fn 結算期間延後失去技能的反應，結束後依序發動 */
+  deferSilenced(fn: () => void) {
+    const queue: CardInstance[] = [];
+    this.silencedQueue = queue;
+    try {
+      fn();
+    } finally {
+      this.silencedQueue = null;
+    }
+    for (const card of queue) {
+      const cell = this.s.board.indexOf(card);
+      // 排隊期間離場或又恢復技能（例如被翻面解除失效）就不再發動
+      if (cell >= 0 && isSilenced(card)) this.each(cell, (h) => h.onSilenced?.(this, cell));
+    }
+  }
 
   stat(cell: number, side: Side) {
     return boardStat(this.s, cell, side);
@@ -298,7 +322,8 @@ class Resolver implements SkillContext {
     // 剛猛、剛烈：只在「從有技能變成失去技能」的那一刻觸發，避免互相連鎖
     if ((st.kind === 'silence' || st.kind === 'jinshui') && !wasSilenced) {
       const cell = this.s.board.indexOf(card);
-      if (cell >= 0) this.each(cell, (h) => h.onSilenced?.(this, cell));
+      if (this.silencedQueue) this.silencedQueue.push(card);
+      else if (cell >= 0) this.each(cell, (h) => h.onSilenced?.(this, cell));
     }
     return true;
   }
@@ -326,7 +351,7 @@ class Resolver implements SkillContext {
         name = '護駕';
       }
       if (!name) continue;
-      this.events.push({ type: 'skill', uid: g.uid, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
+      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
       this.attack(n, { only: flippedCell });
     }
   }
@@ -454,6 +479,10 @@ class Resolver implements SkillContext {
 
   /** 把場上的牌移到空格並重新入場：登場技能與登場比點。回傳翻轉的格子 */
   /** 嚴整在場時，棋盤上的單位一律不能移位 */
+  canMove(): boolean {
+    return !this.moveBlocked();
+  }
+
   private moveBlocked(): boolean {
     return this.s.board.some((c) => c && handlersOf(c).some(([, h]) => h.blocksMove));
   }
@@ -523,7 +552,7 @@ class Resolver implements SkillContext {
   }
 
   say(card: CardInstance, skillId: string, text: string) {
-    this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【${skillName(card, skillId)}】：${text}` });
+    this.events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name}【${skillName(card, skillId)}】：${text}` });
   }
 
   /** 這名玩家還沒用過的陣營加成 */
@@ -536,7 +565,7 @@ class Resolver implements SkillContext {
   /** 記錄陣營加成已發動 */
   useBonus(p: Player, b: FactionBonus, uid: number, text: string) {
     this.s.effects[p].bonusUsed = true;
-    this.events.push({ type: 'skill', uid, text: `【${FACTION_NAME[b.faction]}陣營・${b.tier === 'opening' ? '開局' : '終盤'}】${text}`, player: p });
+    this.events.push({ type: 'skill', uid, owner: p, text: `【${FACTION_NAME[b.faction]}陣營・${b.tier === 'opening' ? '開局' : '終盤'}】${text}`, player: p });
   }
 
   /** 蜀的陣營加成：抽 1 張；抽不到時改為手牌加點，手上也沒牌時改為場上的牌加點 */
@@ -545,17 +574,19 @@ class Resolver implements SkillContext {
     // 抽到的牌可能馬上被典論棄掉
     if (drawn) return { uid: drawn.uid, text: this.s.hands[p].includes(drawn) ? '從牌庫抽 1 張' : '從牌庫抽 1 張，但馬上被棄掉' };
     const hand = this.s.hands[p];
+    // 抽不到的原因：牌庫還有牌就是手牌已滿
+    const why = this.s.piles[p].length ? '手牌已滿' : '牌庫空了';
     if (hand.length) {
       const c = hand[this.random(hand.length)];
       this.adjust(c, 1);
-      return { uid: c.uid, text: `沒牌可抽，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1` };
+      return { uid: c.uid, text: `${why}，改為手牌 ${CARD_MAP[c.defId].name} 四邊各 +1` };
     }
     const mine = this.s.board.flatMap((c, i) => (c && c.owner === p ? [i] : []));
-    if (!mine.length) return { uid: 0, text: '沒牌可抽，也沒有可加點的牌' };
+    if (!mine.length) return { uid: 0, text: `${why}，也沒有可加點的牌` };
     const cell = mine[this.random(mine.length)];
     const side = SIDES.reduce((a, b) => (this.stat(cell, b) < this.stat(cell, a) ? b : a));
     this.adjust(this.s.board[cell]!, 1, [side]);
-    return { uid: this.s.board[cell]!.uid, text: `沒牌可抽，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的一邊 +1` };
+    return { uid: this.s.board[cell]!.uid, text: `${why}，改為場上 ${CARD_MAP[this.s.board[cell]!.defId].name} 最弱的一邊 +1` };
   }
 
   /** 終盤（棋盤剩 3 格以下）的陣營加成，在己方回合開始時檢查 */
@@ -615,7 +646,7 @@ class Resolver implements SkillContext {
       if (this.s.board[cell] !== card) return false;
       reason ??= this.protect(cell);
       if (reason) {
-        this.events.push({ type: 'blocked', cell, by, reason });
+        this.events.push({ type: 'blocked', cell, by, reason, owner: card.owner, name: CARD_MAP[card.defId].name });
         return false;
       }
     }
@@ -624,7 +655,13 @@ class Resolver implements SkillContext {
     card.owner = to;
     card.flipped++;
     card.statuses = card.statuses.filter((st) => st.kind === 'silence');
-    this.events.push({ type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to, ...(opts.cmp ? { cmp: opts.cmp } : {}) });
+    const attacker = this.s.board[by];
+    this.events.push({
+      type: 'flip', cell, by, combo: opts.combo ?? !opts.attack, to, name: CARD_MAP[card.defId].name,
+      ...(attacker ? { byName: CARD_MAP[attacker.defId].name } : {}), ...(opts.cmp ? { cmp: opts.cmp } : {}),
+      // 被迫進攻友軍（離間）：進攻的牌不屬於拿到牌的一方
+      ...(attacker && attacker.owner !== to ? { byOwner: attacker.owner } : {}),
+    });
     this.s.effects[prev].lostAt = this.s.turnNo + 1;
     this.dropSourced(card.uid);
     this.each(cell, (h) => h.onFlipped?.(this, cell, prev, by));
@@ -640,7 +677,7 @@ class Resolver implements SkillContext {
       this.useBonus(prev, shu, r.uid, `${CARD_MAP[card.defId].name} 被翻面，${r.text}`);
     }
     if (chained && this.s.board[cell]?.owner === to) {
-      this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
+      this.events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
       this.attack(cell);
     }
     return true;
@@ -744,6 +781,13 @@ class Resolver implements SkillContext {
         if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
+      } else if (forced) {
+        // 被迫進攻沒贏：一般進攻失敗不記，被迫的要讓玩家看到「誰打了誰、為什麼沒翻」
+        this.events.push({
+          type: 'miss', cell: a.target, by: cell, owner: me.owner,
+          name: CARD_MAP[targetCard.defId].name, byName: CARD_MAP[me.defId].name,
+          atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, lower: lowerWins || undefined,
+        });
       }
     }
     // 雷擊：從贏得了的目標中隨機挑一名
@@ -851,21 +895,21 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (s.effects[p].nextCardDefects) {
     s.effects[p].nextCardDefects = false;
     card.owner = other(p);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【結姻】影響，登場即倒戈` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【結姻】影響，登場即倒戈` });
   }
   const fx = s.effects[p];
   if (fx.nextCardBonus) {
     const n = fx.nextCardBonus;
     fx.nextCardBonus = 0;
     r.adjust(card, n);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
   }
   if (fx.silenceNextBy) {
     const forever = fx.silenceNextForever;
     fx.silenceNextBy = 0;
     fx.silenceNextForever = false;
     r.addStatus(card, forever ? { kind: 'silence', n: 1 } : { kind: 'silence', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【${forever ? '禁言' : '禁聲'}】影響，${forever ? '' : '本回合'}技能失效` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【${forever ? '禁言' : '禁聲'}】影響，${forever ? '' : '本回合'}技能失效` });
   }
   // 陣營加成・吳：開局是第一張登場的吳將，終盤是最後一張手牌
   if (card.owner === p) {
@@ -881,14 +925,14 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (fx.noAttackNextBy) {
     fx.noAttackNextBy = 0;
     r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
   }
   if (fx.noAttackNearBy) {
     const by = fx.noAttackNearBy;
     fx.noAttackNearBy = 0;
     if (adjacentCells(move.cell).some((n) => s.board[n]?.uid === by)) {
       r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
+      events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
     }
   }
 
@@ -910,9 +954,11 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   // 4、5. 登場技能與比點（登場技能可能讓這張牌移動，例如奇襲、衝陣）
   if (!intercepted && where() >= 0) {
     let skipAttack = false;
-    r.each(where(), (h) => {
-      if (h.onEnter?.(r, where()) === 'skipAttack') skipAttack = true;
-    });
+    r.deferSilenced(() =>
+      r.each(where(), (h) => {
+        if (h.onEnter?.(r, where()) === 'skipAttack') skipAttack = true;
+      }),
+    );
     if (!skipAttack && where() >= 0) r.attack(where(), { entering: true });
   }
 

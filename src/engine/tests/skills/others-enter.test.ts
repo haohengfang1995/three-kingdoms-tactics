@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { boardStat, createGame, hasStatus } from '../../engine';
-import { at, lv, owner, play, seedsFor, W } from '../helpers';
+import { at, lv, owner, play, seedsFor, step, W } from '../helpers';
 
 /* 技能分類「他牌登場」的技能（對應 src/engine/skills/others-enter.ts） */
 
@@ -66,6 +66,15 @@ describe('他牌登場', () => {
     s = play(s, 0, 4);
     s = play(s, 0, 1); // 關羽上 8 > 趙雲下 6
     expect(owner(s, 1)).toBe(0);
+  });
+
+  it('警戒：搶先進攻沒有翻面時，戰報寫出結果', () => {
+    let s = lv(createGame(['guanyu', ...W], ['machao', ...W], 0), 0, 0, 2);
+    s = play(s, 0, 4);
+    const [next, says] = step(s, 0, 3); // 關羽左 7 打不過馬超右 8
+    expect(owner(next, 3)).toBe(1);
+    expect(says).toContain('關羽【警戒】：搶先進攻 馬超');
+    expect(says).toContain('關羽【警戒】：沒能把 馬超 翻面');
   });
 
   it('機進：友軍登場在身旁時換位', () => {

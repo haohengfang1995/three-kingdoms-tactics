@@ -2,7 +2,7 @@ import type { GameState, Player } from '../engine/types';
 import { DuelClient } from '../duel/client';
 import { DUEL_LEVEL, NAME_MAX, type EndReason, type ServerMsg } from '../duel/protocol';
 import { app, nav, onAction, onInput, setSeat, view } from './app';
-import { battle, beginBattle, renderGame, showMove, stopBattle } from './battle';
+import { battle, beginBattle, renderGame, REVIEW_BUTTON, showMove, stopBattle } from './battle';
 import type { LogEntry } from './battle-log';
 import { esc, localGet, localSet } from './html';
 import { deck, deckHooks, saveDeck } from './modes';
@@ -207,6 +207,7 @@ export function duelResultOverlay(s0: number, s1: number): string {
     <p>你 ${s0} : ${s1} ${name}</p>
     ${why ? `<p class="reward">${why}</p>` : ''}
     <div class="row">${again ? '<button class="primary" id="duel-again" data-action="duel-again">再來一局</button>' : ''}<button class="${again ? 'ghost' : 'primary'}" id="duel-exit" data-action="duel-exit">離開房間</button></div>
+    ${REVIEW_BUTTON}
   </div></div>`;
 }
 
