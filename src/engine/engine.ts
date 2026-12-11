@@ -192,7 +192,8 @@ export function cloneState(s: GameState): GameState {
     ...c,
     mods: [...c.mods] as Stats,
     marks: { ...c.marks },
-    statuses: c.statuses.map((st) => ({ ...st })),
+    // until 也要複製：expire() 會直接改 until.count，共用的話 AI 試算會扣到真正的局面
+    statuses: c.statuses.map((st) => ({ ...st, until: st.until && { ...st.until } })),
   });
   return {
     board: s.board.map((c) => (c ? cc(c) : null)),
