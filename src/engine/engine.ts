@@ -461,13 +461,16 @@ class Resolver implements SkillContext {
     }
   }
 
-  transform(card: CardInstance, defId: string, level: number) {
+  transform(card: CardInstance, defId: string, level: number, opts: { heir?: boolean } = {}) {
     resetCard(card);
     delete card.tune;
     card.defId = defId;
     card.level = level;
     card.placedAt = this.s.turnNo;
     delete card.token;
+    if (!opts.heir) return;
+    const at = this.s.board.indexOf(card);
+    if (at >= 0) this.each(at, (h) => h.onHeir?.(this, at));
   }
 
   /** 從牌庫抽牌，手牌滿了就停；filter 指定只抽符合的牌。回傳抽到的張數 */

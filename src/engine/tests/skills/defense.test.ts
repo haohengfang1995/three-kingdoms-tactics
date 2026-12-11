@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, hasStatus, makeCard } from '../../engine';
-import { lv, owner, play, seedsFor, step, W } from '../helpers';
+import { lv, owner, play, seedsFor, stats, step, W } from '../helpers';
 
 /* 技能分類「防守」的技能（對應 src/engine/skills/defense.ts） */
 
@@ -162,5 +162,28 @@ describe('防守', () => {
     s = play(s, 0, 4);
     s = play(s, 0, 3);
     expect(owner(s, 4)).toBe(0);
+  });
+
+  describe('繼刃、繼矛（原創）', () => {
+    it('繼矛：張飛發動犬子換成張苞時，張苞四邊各 +1', () => {
+      let s = lv(createGame(['zhangfei', ...W], ['zhaoyun', ...W], 0), 0, 0, 5);
+      s = play(s, 0, 4);
+      const [t, msgs] = step(s, 0, 3); // 趙雲右 6 > 張飛左 2
+      expect(t.board[4]!.defId).toBe('zhangbao');
+      expect(stats(t, 4)).toEqual([9, 8, 5, 5]); // Lv5 張苞 8/7/4/4 各 +1
+      expect(msgs.some((m) => m.includes('繼矛'))).toBe(true);
+    });
+
+    it('繼刃：關羽發動犬子換成關興時，關興四邊各 +1', () => {
+      // 關羽放角落、目標背後有牌，警戒失手後武聖推不動也退不了，趙雲的登場進攻才會打到關羽
+      let s = lv(createGame(['guanyu', ...W], ['zhaoyun', ...W], 1), 0, 0, 5);
+      s = play(s, 0, 2);
+      s = play(s, 0, 0); // 關羽 Lv5 9/3/5/8
+      const [t, msgs] = step(s, 0, 1); // 趙雲左 6 > 關羽右 3
+      expect(t.board[0]!.defId).toBe('guanxing');
+      expect(owner(t, 0)).toBe(0);
+      expect(stats(t, 0)).toEqual([8, 5, 5, 9]); // Lv5 關興 7/4/4/8 各 +1
+      expect(msgs.some((m) => m.includes('繼刃'))).toBe(true);
+    });
   });
 });

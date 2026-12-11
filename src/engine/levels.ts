@@ -1,5 +1,5 @@
 import { CARD_MAP, CARDS } from './cards';
-import { CARD_SKILL_SUPPLEMENTS, SKILL_RENAMES, SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import { CARD_SKILL_SUPPLEMENTS, ORIGINAL_SKILLS, SKILL_RENAMES, SKILL_SUPPLEMENTS } from './level-skill-supplements';
 import type { CatalogueSkill } from './skill-catalogue';
 import { SKILL_CATALOGUE } from './skill-catalogue.data';
 import { SKILL_TEXT } from './skill-text';
@@ -135,9 +135,30 @@ const gongsunzanSkills = (level: number) => [
   ...(level >= 3 ? [borrow('zhangliao', 2, '1131')] : []),
   ...(level >= 5 ? [borrow('machao', 4, '1143')] : []),
 ];
+/** 本專案另行設計的原創技能（level-skill-supplements.ts 的 ORIGINAL_SKILLS） */
+function original(id: string): LevelSkill {
+  const k = ORIGINAL_SKILLS[id];
+  if (!k) throw new Error(`沒有原創技能 ${id}`);
+  return { id, ...k };
+}
+/**
+ * 關興、張苞在參考表全部等級都沒有技能，2026-12-11 改用原創技能：
+ * Lv1～Lv2 承志／承矛；Lv3～Lv4 加雪恥／爭鋒；Lv5 雪恥強化，再加奪刀、繼刃／破陣、繼矛。
+ */
+const guanxingSkills = (level: number) => [
+  original('9001'),
+  ...(level >= 5 ? [original('9003'), original('9004'), original('9005')] : level >= 3 ? [original('9002')] : []),
+];
+const zhangbaoSkills = (level: number) => [
+  original('9011'),
+  ...(level >= 3 ? [original('9012')] : []),
+  ...(level >= 5 ? [original('9013'), original('9014')] : []),
+];
 /** 參考表沒有 Lv1 技能、由專案另外指定的武將 */
 const LV1_SKILLS: Readonly<Partial<Record<string, () => LevelSkill[]>>> = {
   gongsunzan: () => gongsunzanSkills(1),
+  guanxing: () => guanxingSkills(1),
+  zhangbao: () => zhangbaoSkills(1),
 };
 
 /**
@@ -348,16 +369,16 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [4, 3, 4, 3], skills: catalogueSkills('xushu', 5) },
   ],
   guanxing: [
-    { stats: [7, 4, 4, 8], skills: [] },
-    { stats: [7, 4, 4, 8], skills: [] },
-    { stats: [7, 4, 4, 8], skills: [] },
-    { stats: [7, 4, 4, 8], skills: catalogueSkills('guanxing', 5) },
+    { stats: [7, 4, 4, 8], skills: guanxingSkills(2) },
+    { stats: [7, 4, 4, 8], skills: guanxingSkills(3) },
+    { stats: [7, 4, 4, 8], skills: guanxingSkills(4) },
+    { stats: [7, 4, 4, 8], skills: guanxingSkills(5) },
   ],
   zhangbao: [
-    { stats: [8, 7, 4, 4], skills: [] },
-    { stats: [8, 7, 4, 4], skills: [] },
-    { stats: [8, 7, 4, 4], skills: [] },
-    { stats: [8, 7, 4, 4], skills: catalogueSkills('zhangbao', 5) },
+    { stats: [8, 7, 4, 4], skills: zhangbaoSkills(2) },
+    { stats: [8, 7, 4, 4], skills: zhangbaoSkills(3) },
+    { stats: [8, 7, 4, 4], skills: zhangbaoSkills(4) },
+    { stats: [8, 7, 4, 4], skills: zhangbaoSkills(5) },
   ],
   liushan: [
     { stats: [2, 2, 2, 3], skills: catalogueSkills('liushan', 2) },

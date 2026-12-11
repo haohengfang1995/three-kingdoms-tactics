@@ -57,4 +57,25 @@ describe('他牌被翻面', () => {
     expect(s.board[1]).toBeNull();
     expect(s.hands[0].map((c) => c.defId)).not.toContain('diaochan');
   });
+
+  describe('雪恥（原創）', () => {
+    /** 關興在中央，己方趙雲在第 3 格；敵方關羽從第 6 格翻走趙雲（上 8 > 下 6），關羽不和關興相鄰 */
+    const avengeGame = (level: number) => {
+      let s = lv(createGame(['guanxing', 'zhaoyun', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(1)], 0), 0, 0, level);
+      s = play(s, 0, 4); // 關興
+      s = play(s, 0, 2);
+      s = play(s, 0, 3); // 己方趙雲
+      return play(s, 0, 6); // 敵方關羽
+    };
+
+    it('雪恥：相鄰友軍被翻面後，關興立刻進攻，把它翻回來', () => {
+      const s = avengeGame(3);
+      expect(owner(s, 3)).toBe(0); // 關興左 8 > 趙雲右 6
+    });
+
+    it('雪恥：Lv2 還沒有雪恥，友軍維持被翻走', () => {
+      const s = avengeGame(2);
+      expect(owner(s, 3)).toBe(1);
+    });
+  });
 });

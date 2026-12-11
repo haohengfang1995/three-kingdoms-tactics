@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from './cards';
-import { CARD_SKILL_SUPPLEMENTS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
+import { CARD_SKILL_SUPPLEMENTS, ORIGINAL_SKILLS, SKILL_SUPPLEMENTS } from './level-skill-supplements';
 import { levelOf } from './levels';
 import { SKILL_TEXT } from './skill-text';
 
 const supplementIds = new Set([
   ...Object.keys(SKILL_SUPPLEMENTS),
+  ...Object.keys(ORIGINAL_SKILLS),
   ...Object.entries(CARD_SKILL_SUPPLEMENTS).flatMap(([ref, m]) => Object.keys(m).map((c) => `${ref}-${c}`)),
 ]);
 const used = CARDS.flatMap((c) => [1, 2, 3, 4, 5].flatMap((lv) => levelOf(c.id, lv)?.skills ?? []));

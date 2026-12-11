@@ -2,7 +2,7 @@ import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
 import { cardAt, drawNote, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
-import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, seizedName, sow, thisTurnGuard, unitsOf } from './factories';
+import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, kinBond, lose, rally2, removeHongyan, rouse, seize, seizedName, sow, thisTurnGuard, unitsOf } from './factories';
 
 /**
  * 技能分類「登場：自己放上棋盤時發動」的技能，依參考技能 ID 註冊。
@@ -433,6 +433,42 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
       if (cell !== 4 || ownersAround(ctx, cell, me.owner).length < 2) return;
       ctx.adjust(me, 1, [...SIDES].sort((a, b) => ctx.stat(cell, a) - ctx.stat(cell, b)).slice(0, 2));
       ctx.say(me, '1238', '最弱的兩邊各 +1');
+    },
+  },
+
+  // 承志（原創）：登場時若相鄰有己方關羽或張苞，自己最弱的兩邊各 +1
+  '9001': kinBond('9001', '承志', ['guanyu', 'zhangbao']),
+
+  // 承矛（原創）：登場時若相鄰有己方張飛或關興，自己最弱的兩邊各 +1
+  '9011': kinBond('9011', '承矛', ['zhangfei', 'guanxing']),
+
+  // 爭鋒（原創）：己方上一張出的蜀國武將仍在場且屬己方時，登場那一步進攻的邊 +1
+  '9012': {
+    name: '爭鋒',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const at = ctx.s.board.findIndex((c, i) => i !== cell && c?.uid === ctx.s.effects[me.owner].lastPlayedUid && c.owner === me.owner);
+      if (at < 0 || factionAt(ctx, at) !== 'shu') return;
+      me.marks['9012:on'] = ctx.s.turnNo + 1;
+      ctx.say(me, '9012', `跟上${CARD_MAP[cardAt(ctx, at)!.defId].name}，登場那一步進攻的邊 +1`);
+    },
+    modifyAttack(ctx, a) {
+      if (a.entering && cardAt(ctx, a.from)!.marks['9012:on'] === ctx.s.turnNo + 1) a.atk += 1;
+    },
+  },
+
+  // 破陣（原創）：登場時有兩名以上相鄰敵軍，登場那一步進攻的邊 +1
+  '9013': {
+    name: '破陣',
+    onEnter(ctx, cell) {
+      const me = cardAt(ctx, cell)!;
+      const foes = ownersAround(ctx, cell, other(me.owner)).length;
+      if (foes < 2) return;
+      me.marks['9013:on'] = ctx.s.turnNo + 1;
+      ctx.say(me, '9013', `相鄰有 ${foes} 名敵軍，登場那一步進攻的邊 +1`);
+    },
+    modifyAttack(ctx, a) {
+      if (a.entering && cardAt(ctx, a.from)!.marks['9013:on'] === ctx.s.turnNo + 1) a.atk += 1;
     },
   },
 

@@ -29,6 +29,18 @@ describe('資料', () => {
     expect(skillIdsOf(makeCard('gongsunzan', 0, 5))).toEqual(['1115', '1131', '1143']);
   });
 
+  it('關興、張苞使用原創技能：Lv1 承志／承矛 → Lv3 加雪恥／爭鋒 → Lv5 再加奪刀、繼刃／破陣、繼矛', () => {
+    const names = (id: string, l: number) => levelOf(id, l)!.skills.map((k) => k.name);
+    expect([1, 2, 3, 4, 5].map((l) => names('guanxing', l))).toEqual([
+      ['承志'], ['承志'], ['承志', '雪恥'], ['承志', '雪恥'], ['承志', '雪恥', '奪刀', '繼刃'],
+    ]);
+    expect([1, 2, 3, 4, 5].map((l) => names('zhangbao', l))).toEqual([
+      ['承矛'], ['承矛'], ['承矛', '爭鋒'], ['承矛', '爭鋒'], ['承矛', '爭鋒', '破陣', '繼矛'],
+    ]);
+    expect(levelOf('guanxing', 5)!.skills.find((k) => k.id === '9003')?.upgraded).toBe(true);
+    for (const id of ['9001', '9002', '9003', '9004', '9005', '9011', '9012', '9013', '9014']) expect(isImplemented(id), id).toBe(true);
+  });
+
   it('註冊表的技能 ID 都出現在等級資料中', () => {
     const known = new Set<string>();
     for (const c of CARDS)
