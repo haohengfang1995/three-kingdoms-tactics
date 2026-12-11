@@ -154,11 +154,21 @@ const zhangbaoSkills = (level: number) => [
   ...(level >= 3 ? [original('9012')] : []),
   ...(level >= 5 ? [original('9013'), original('9014')] : []),
 ];
+/**
+ * 大喬、小喬（2026-12-11）：拿掉傾城、傾國（被翻走後會在對手回合結束時替對手抽牌，1/1/1/1 也很難撐到己方回合結束）。
+ * Lv1 起加上與夫君連動的助戰（孫策）／琴心（周瑜），Lv3 起加凋謝（將被進攻翻面時改為離場）。
+ */
+const qiaoSkills = (id: 'daqiao' | 'xiaoqiao', level: number) => {
+  const [aura, ...rest] = catalogueSkills(id, level).filter((k) => k.id !== '1371' && k.id !== '1374');
+  return [aura, original(id === 'daqiao' ? '9021' : '9022'), ...rest, ...(level >= 3 ? [original('9023')] : [])];
+};
 /** 參考表沒有 Lv1 技能、由專案另外指定的武將 */
 const LV1_SKILLS: Readonly<Partial<Record<string, () => LevelSkill[]>>> = {
   gongsunzan: () => gongsunzanSkills(1),
   guanxing: () => guanxingSkills(1),
   zhangbao: () => zhangbaoSkills(1),
+  daqiao: () => qiaoSkills('daqiao', 1),
+  xiaoqiao: () => qiaoSkills('xiaoqiao', 1),
 };
 
 /**
@@ -490,16 +500,16 @@ export const LEVELS: Record<string, Upgrades> = {
     { stats: [5, 4, 5, 5], skills: catalogueSkills('panzhang', 5) },
   ],
   daqiao: [
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('daqiao', 2) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('daqiao', 3) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('daqiao', 4) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('daqiao', 5) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('daqiao', 2) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('daqiao', 3) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('daqiao', 4) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('daqiao', 5) },
   ],
   xiaoqiao: [
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('xiaoqiao', 2) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('xiaoqiao', 3) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('xiaoqiao', 4) },
-    { stats: [1, 1, 1, 1], skills: catalogueSkills('xiaoqiao', 5) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('xiaoqiao', 2) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('xiaoqiao', 3) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('xiaoqiao', 4) },
+    { stats: [1, 1, 1, 1], skills: qiaoSkills('xiaoqiao', 5) },
   ],
   sunjian: [
     { stats: [7, 7, 7, 7], skills: catalogueSkills('sunjian', 2) },

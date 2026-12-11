@@ -41,6 +41,16 @@ describe('資料', () => {
     for (const id of ['9001', '9002', '9003', '9004', '9005', '9011', '9012', '9013', '9014']) expect(isImplemented(id), id).toBe(true);
   });
 
+  it('大喬、小喬拿掉傾城、傾國：Lv1 加助戰／琴心，Lv3 起加凋謝', () => {
+    const names = (id: string, l: number) => levelOf(id, l)!.skills.map((k) => k.name);
+    expect([1, 2, 3, 4, 5].map((l) => names('daqiao', l))).toEqual([
+      ['國色', '助戰'], ['國色', '助戰', '紅顏1'], ['國色', '助戰', '紅顏1', '凋謝'], ['國色', '助戰', '紅顏1', '凋謝'], ['國色', '助戰', '紅顏2', '凋謝'],
+    ]);
+    expect([1, 2, 3, 4, 5].map((l) => names('xiaoqiao', l))).toEqual([
+      ['天香', '琴心'], ['天香', '琴心', '紅顏1'], ['天香', '琴心', '紅顏1', '凋謝'], ['天香', '琴心', '紅顏1', '凋謝'], ['天香', '琴心', '紅顏2', '凋謝'],
+    ]);
+  });
+
   it('註冊表的技能 ID 都出現在等級資料中', () => {
     const known = new Set<string>();
     for (const c of CARDS)

@@ -78,6 +78,17 @@ export const DEFENSE_SKILLS: Record<string, SkillHandler> = {
 
   '1126': heir('1126', 'zhangbao', '張苞'),
 
+  // 凋謝（原創，大喬、小喬）：將被進攻翻面時，若沒有據守、紅顏等狀態擋下，改為離場
+  '9023': {
+    name: '凋謝',
+    beforeFlipped(ctx, cell) {
+      if (ctx.shielded(cell)) return null;
+      ctx.say(cardAt(ctx, cell)!, '9023', '改為離場，不會被翻面');
+      ctx.leave(cell);
+      return '凋謝';
+    },
+  },
+
   // 繼刃（原創）：關羽發動犬子換成關興時，自己四邊各 +1
   '9005': heirBonus('9005', '繼刃', '關羽'),
 
