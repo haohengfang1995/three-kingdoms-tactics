@@ -67,6 +67,7 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
     case 'summon': return { text: `召喚了 ${e.name}`, kind: 'skill' };
     case 'move': return { text: `${nameAt(e.to)} 從${CELL_NAME[e.from]}移到${CELL_NAME[e.to]}`, kind: 'skill' };
     case 'discard': return { text: `${whoName(e.player)}棄掉 ${e.count} 張手牌`, who: e.player, kind: 'skill' };
+    case 'turnLimit': return { text: `已經下了 ${e.limit} 手，對局到此結束，依目前盤面計分`, kind: 'note' };
     case 'draw': return { text: `${whoName(e.player)}從牌庫抽了 ${e.count} 張`, who: e.player, kind: 'skill' };
   }
 }

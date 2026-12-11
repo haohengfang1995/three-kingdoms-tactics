@@ -142,6 +142,8 @@ export interface GameState {
 }
 
 export type GameEvent =
+  /** 對局到了步數上限（engine.ts 的 MAX_TURNS），照當下盤面結束計分 */
+  | { type: 'turnLimit'; limit: number }
   | { type: 'place'; player: Player; cell: number; uid: number }
   | {
       type: 'flip'; cell: number; by: number; combo: boolean; /** 翻給哪一方 */ to: Player;

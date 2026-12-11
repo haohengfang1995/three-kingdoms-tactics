@@ -386,6 +386,8 @@ export function rescue(id: string, name: string, onlyOnce: boolean): SkillHandle
       const t = cardAt(ctx, flippedCell);
       if (me.flipped || !t || t.placedAt === ctx.s.turnNo || t.token || CARD_MAP[t.defId].structure) return;
       if (onlyOnce && !once(me, `${id}:used`)) return;
+      // 同一張牌只送回一次：避免兩張牌輪流被送回、再打出，對局永遠打不完（記在自己身上，送回手牌會清掉對方的標記）
+      if (!once(me, `${id}:sent:${t.uid}`)) return;
       ctx.say(me, id, `${CARD_MAP[t.defId].name} 送回原持有者手牌`);
       ctx.returnToHand(flippedCell, t.origin);
     },
