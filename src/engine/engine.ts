@@ -3,7 +3,7 @@ import { BONUS_TEXT, ENDGAME_EMPTY, factionBonus, type FactionBonus } from './fa
 import { adjacentCells, neighbor, opposite, other, SIDES } from './board';
 import { levelOf, type LevelData } from './levels';
 import { SKILLS, type Attack, type SkillContext, type SkillHandler } from './skills';
-import type { CardInstance, DeckEntry, FlipCompare, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
+import type { CardInstance, CloneVanish, DeckEntry, FlipCompare, GameEvent, GameState, Move, Player, PlayerEffects, Side, Stats, Status, StatusKind } from './types';
 
 /*
  * 規則引擎：純函式、不碰 DOM，之後做線上對戰時可以直接搬到伺服器端。
@@ -400,11 +400,11 @@ class Resolver implements SkillContext {
     return items.length ? items[this.random(items.length)] : undefined;
   }
 
-  leave(cell: number) {
+  leave(cell: number, clone?: CloneVanish) {
     const card = this.s.board[cell];
     if (!card) return;
     this.s.board[cell] = null;
-    this.events.push({ type: 'leave', cell, uid: card.uid, name: CARD_MAP[card.defId].name });
+    this.events.push({ type: 'leave', cell, uid: card.uid, name: CARD_MAP[card.defId].name, ...(clone ? { clone } : {}) });
     this.dropSourced(card.uid);
     for (let i = 0; i < 9; i++) this.each(i, (h) => h.onAnyLeave?.(this, i, card));
   }
@@ -644,10 +644,17 @@ class Resolver implements SkillContext {
   flip(cell: number, to: Player, by: number, opts: { attack?: boolean; combo?: boolean; cmp?: FlipCompare } = {}): boolean {
     const card = this.s.board[cell];
     if (!card || card.owner === to) return false;
-    if (card.token) {
-      this.leave(cell);
+    // 分身：翻面前消失。被比點翻面時先經過鬼道等抵抗翻面的技能，沒擋下才消失；倒戈等其他翻面直接消失
+    const vanish = () => {
+      const attacker = by !== cell ? this.s.board[by] : null;
+      this.leave(cell, {
+        owner: card.owner,
+        ...(attacker ? { byName: CARD_MAP[attacker.defId].name, byOwner: attacker.owner } : {}),
+        ...(opts.attack && !opts.combo && opts.cmp ? { cmp: opts.cmp } : {}),
+      });
       return false;
-    }
+    };
+    if (card.token && !opts.attack) return vanish();
     if (opts.attack) {
       let reason: string | null = null;
       this.each(cell, (h) => {
@@ -656,10 +663,11 @@ class Resolver implements SkillContext {
       if (this.s.board[cell] !== card) return false;
       reason ??= this.protect(cell);
       if (reason) {
-        this.events.push({ type: 'blocked', cell, by, reason, owner: card.owner, name: CARD_MAP[card.defId].name });
+        this.events.push({ type: 'blocked', cell, by, reason, owner: card.owner, name: `${CARD_MAP[card.defId].name}${card.token ? '（分身）' : ''}` });
         return false;
       }
     }
+    if (card.token) return vanish();
     const prev = card.owner;
     const chained = hasStatus(card, 'chain');
     card.owner = to;

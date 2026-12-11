@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, hasStatus, makeCard, score } from '../../engine';
-import { lv, owner, play, setup, stats, sum, W } from '../helpers';
+import { lv, owner, play, setup, stats, step, sum, W } from '../helpers';
 
 /* 技能分類「回合開始、回合結束」的技能（對應 src/engine/skills/turn.ts） */
 
@@ -66,6 +66,16 @@ describe('回合開始、回合結束', () => {
     expect(owner(s, 1)).toBe(1);
     expect(s.hands[0].map((c) => c.defId)).toContain('lvbu');
     expect(s.piles[0].map((c) => c.defId)).toEqual(['zhaoyun']);
+  });
+
+  it('持璽：牌庫沒有群雄牌時，戰報寫出原因', () => {
+    const ready = (pile: string[]) => {
+      let s = setup(['zhaoyun', 'yuanshu', ...W.slice(1)], pile, W.concat('zhaoyun'), [], 0);
+      s = play(s, 0, 1);
+      return play(s, 0, 8);
+    };
+    expect(step(ready(['zhaoyun', 'lvbu']), 0, 4)[1]).toContain('袁術【持璽】：把 1 名相鄰友軍翻給對手，抽 1 張群雄牌');
+    expect(step(ready(['zhaoyun']), 0, 4)[1]).toContain('袁術【持璽】：把 1 名相鄰友軍翻給對手，沒有抽到群雄牌（牌庫沒有群雄牌）');
   });
 
   it('登殿：結束時手握 5 張群雄牌，全部敵軍換邊', () => {

@@ -55,7 +55,15 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
     case 'skill':
       if (e.player !== undefined) return { text: `${whoName(e.player)}${e.text}`, who: e.player, kind: 'skill' };
       return { text: `${whoName(e.owner)}的${e.text}`, who: e.owner, kind: 'skill' };
-    case 'leave': return { text: `${e.name} 離場`, kind: 'skill' };
+    case 'leave': {
+      if (!e.clone) return { text: `${e.name} 離場`, kind: 'skill' };
+      // 分身將被翻面而消失：寫出誰進攻、比點內容
+      const c = e.clone;
+      const clone = `${whoName(c.owner)}的${e.name}（分身）`;
+      const by = c.byName ? `${whoName(c.byOwner ?? other(c.owner))}的${c.byName} ` : '';
+      if (c.cmp) return { text: `${by}進攻 ${clone}（${compareText(c.cmp)}），分身消失`, kind: 'flip' };
+      return { text: `${clone} 將被${by ? `${by.trim()} ` : ''}翻面，分身消失`, kind: 'flip' };
+    }
     case 'summon': return { text: `召喚了 ${e.name}`, kind: 'skill' };
     case 'move': return { text: `${nameAt(e.to)} 從${CELL_NAME[e.from]}移到${CELL_NAME[e.to]}`, kind: 'skill' };
     case 'discard': return { text: `${whoName(e.player)}棄掉 ${e.count} 張手牌`, who: e.player, kind: 'skill' };
