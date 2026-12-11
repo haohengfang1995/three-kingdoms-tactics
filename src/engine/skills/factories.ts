@@ -416,7 +416,7 @@ export function bind(id: string, n: number): SkillHandler {
 export function drawOnEnter(ctx: SkillContext, cell: number, id: string, n: number) {
   const me = cardAt(ctx, cell)!;
   const got = ctx.draw(me.owner, n);
-  ctx.say(me, id, got ? `抽 ${got} 張` : '手牌已滿或牌庫已空');
+  ctx.say(me, id, got ? `抽 ${got} 張` : `沒有抽到牌：${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
 }
 
 export function exhaust(id: string, n: number): SkillHandler {

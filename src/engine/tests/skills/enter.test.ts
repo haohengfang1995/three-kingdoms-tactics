@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, boardStat, createGame, handStat, hasStatus, legalCells, makeCard, viewFor } from '../../engine';
 import { at, lv, owner, play, seedsFor, stats, step, sum, W } from '../helpers';
+import { levelOf } from '../../levels';
 
 /* 技能分類「登場」的技能（對應 src/engine/skills/enter.ts） */
 
@@ -25,13 +26,20 @@ describe('登場', () => {
     expect(handStat(s.hands[0][0], 0)).toBe(6);
   });
 
-  it('勇冠：按手牌張數加點，之後己方回合開始扣 1', () => {
+  it('劍圍（原名勇冠）：按手牌張數加點，之後己方回合開始扣 1', () => {
     let s = createGame(['zhangliao', ...W], ['zhaoyun', ...W], 0);
     s = play(s, 0, 4);
     expect(boardStat(s, 4, 0)).toBe(7);
     s = play(s, 0, 0);
     s = play(s, 0, 8);
     expect(boardStat(s, 4, 0)).toBe(6);
+  });
+
+  it('劍圍：圖鑑與戰報用本專案的名稱，不用參考原名', () => {
+    expect(levelOf('zhangliao', 5)?.skills.map((k) => k.name)).toContain('劍圍');
+    const s = createGame(['zhangliao', ...W], ['zhaoyun', ...W], 0);
+    const says = applyMove(s, { handIndex: 0, cell: 4 }).events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says).toContain('張遼【劍圍】：依手牌 4 張，四邊各 +4');
   });
 
   it('先登、破浪：第一張牌右下 +1；友軍進場再扣 1', () => {

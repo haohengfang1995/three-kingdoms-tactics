@@ -3,6 +3,14 @@ export interface SkillSupplement {
   desc: string;
 }
 
+/**
+ * 參考作品已有名稱、本專案改用自己名稱的技能（效果不變）。參考技能表 allskills.md 保留原名，
+ * 畫面、戰報與圖鑑都改用這裡的名稱。改名紀錄見 docs/character-skill-gaps.md。
+ */
+export const SKILL_RENAMES: Readonly<Partial<Record<string, string>>> = {
+  '1061': '劍圍', // 張遼，原名勇冠
+};
+
 /** 以原版未知欄位的 ID 當作索引；效果為本專案原創。對戰效果實作在 skills/ 下的分類檔，以同一個 ID 註冊。 */
 export const SKILL_SUPPLEMENTS: Readonly<Partial<Record<string, SkillSupplement>>> = {
   '1001': { name: '回袖', desc: '登場時，若己方上一張打出的牌還在場上且仍屬己方，那張牌最弱的一邊 +1。' },

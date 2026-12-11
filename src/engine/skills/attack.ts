@@ -104,8 +104,10 @@ export const ATTACK_SKILLS: Record<string, SkillHandler> = {
     name: '狙擊',
     modifyAttack(ctx, a) {
       if (a.adjacent || a.def >= a.atk) return;
+      // 失效可能引發連鎖（剛烈 → 自己被翻 → 悲歌離場），先記下自己
+      const me = cardAt(ctx, a.from)!;
       const t = cardAt(ctx, a.target)!;
-      if (ctx.addStatus(t, { kind: 'silence', n: 1 })) ctx.say(cardAt(ctx, a.from)!, '1815', `${CARD_MAP[t.defId].name} 技能永久失效`);
+      if (ctx.addStatus(t, { kind: 'silence', n: 1 })) ctx.say(me, '1815', `${CARD_MAP[t.defId].name} 技能永久失效`);
     },
   },
 

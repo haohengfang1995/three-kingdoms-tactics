@@ -42,6 +42,22 @@ describe('回合開始、回合結束', () => {
     expect(state.piles[0].length).toBe(2);
   });
 
+  it('魏王：抽不到牌時，戰報寫出是牌庫空了還是手牌已滿', () => {
+    const says = (events: ReturnType<typeof applyMove>['events']) => events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    const ready = (pile: string[]) => {
+      let s = setup(['xuchu', 'xiahoudun', 'caocao', ...W.slice(2)], pile, W.concat('zhaoyun'), [], 0);
+      s = play(s, 0, 0); // 許褚
+      s = play(s, 0, 8);
+      s = play(s, 0, 2); // 夏侯惇
+      return play(s, 0, 6);
+    };
+    let s = ready([]);
+    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，但牌庫空了');
+    s = ready(['zhaoyun']);
+    s.hands[0].push(...['zhaoyun', 'zhaoyun', 'zhaoyun'].map((id) => makeCard(id, 0))); // 出牌後仍有 5 張
+    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，但手牌已滿');
+  });
+
   it('持璽：翻轉相鄰友軍，抽同數量的群雄牌', () => {
     let s = setup(['zhaoyun', 'yuanshu', ...W.slice(1)], ['zhaoyun', 'lvbu'], W.concat('zhaoyun'), [], 0);
     s = play(s, 0, 1);

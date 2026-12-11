@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, createGame, DECK_SIZE, makeCard, viewFor } from '../engine';
-import { EIGHT, flipOf, owner, play, W } from './helpers';
+import { EIGHT, flipOf, lv, owner, play, W } from './helpers';
 
 /* 對戰規則：翻牌、回合、手牌、戰報 */
 
@@ -84,6 +84,26 @@ describe('戰報：翻轉記錄實際比點內容', () => {
     const f = flipOf(applyMove(s, { handIndex: 0, cell: 1 }).events); // 陸遜下 6 < 8
     expect(f).toMatchObject({ cmp: { rule: 'lower', atk: 6, def: 8 } });
     expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toContain('謙遜');
+  });
+
+  it('箭矢：隔著空格翻面時，說明是哪個技能打得到', () => {
+    let s = createGame(['huangzhong', ...W], ['diaochan', ...W], 1);
+    s = play(s, 0, 2);
+    const f = flipOf(applyMove(s, { handIndex: 0, cell: 0 }).events); // 黃忠右 4 隔空格打貂蟬左 1
+    expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toEqual(['箭矢']);
+  });
+
+  it('雷擊：越過己方牌打到遠處時說明雷擊，打相鄰的牌時不說明', () => {
+    let s = lv(createGame(['zhangjiao', ...W], ['xiahoudun', 'diaochan', ...W.slice(2)], 1), 0, 0, 2);
+    s = play(s, 0, 8); // 夏侯惇 7/7/3/4 放右下
+    s = play(s, 1, 5); // 趙雲下 6 < 夏侯惇上 7，不翻
+    s = play(s, 0, 0); // 貂蟬放左上
+    let f = flipOf(applyMove(s, { handIndex: 0, cell: 2 }).events); // 張角 Lv2 下 8 越過己方趙雲打夏侯惇上 7
+    expect(f?.type === 'flip' && f.cmp?.skills.map((k) => k.name)).toEqual(['雷擊']);
+    s = lv(createGame(['zhangjiao', ...W], ['diaochan', ...W], 1), 0, 0, 2);
+    s = play(s, 0, 4);
+    f = flipOf(applyMove(s, { handIndex: 0, cell: 1 }).events); // 張角下 8 打相鄰的貂蟬上 1
+    expect(f?.type === 'flip' && f.cmp?.skills).toEqual([]);
   });
 });
 
