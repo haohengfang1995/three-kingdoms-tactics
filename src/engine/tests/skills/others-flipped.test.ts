@@ -48,6 +48,20 @@ describe('他牌被翻面', () => {
     expect(s.hands[0].map((c) => c.defId)).toContain('diaochan');
   });
 
+  it('護援：同一張牌只送回一次，第二次被翻走就留在場上', () => {
+    let s = lv(createGame(['lingtong', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 5);
+    s = play(s, 0, 0); // 凌統 Lv5
+    s = play(s, 0, 8);
+    s = play(s, 0, 1); // 貂蟬
+    s = play(s, 0, 2); // 趙雲左 6 > 貂蟬右 1：第一次送回手牌
+    expect(s.board[1]).toBeNull();
+    s = play(s, s.hands[0].findIndex((c) => c.defId === 'diaochan'), 1); // 再打出貂蟬
+    s = play(s, 0, 4); // 趙雲上 6 > 貂蟬下 1：第二次不再送回
+    expect(s.board[1]?.defId).toBe('diaochan');
+    expect(owner(s, 1)).toBe(1);
+    expect(s.hands[0].map((c) => c.defId)).not.toContain('diaochan');
+  });
+
   it('幽歌：相鄰友軍遭翻後改為離場', () => {
     let s = lv(createGame(['zhenji', 'diaochan', ...W.slice(1)], ['zhaoyun', 'zhaoyun', ...W.slice(1)], 0), 0, 0, 3);
     s = play(s, 0, 0);

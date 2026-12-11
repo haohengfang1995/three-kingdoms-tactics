@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, baseStats, createGame, DECK_SIZE, handStat, makeCard, viewFor } from '../engine';
+import { applyMove, baseStats, createGame, DECK_SIZE, handStat, makeCard, MAX_TURNS, viewFor } from '../engine';
 import type { CardInstance, Side } from '../types';
 import { EIGHT, flipOf, lv, owner, play, W } from './helpers';
 
@@ -184,5 +184,23 @@ describe('試算不影響真正的局面', () => {
     // 對手試算三種走法（每種都會跑到己方回合開始的到期檢查），但沒有真的出牌
     for (const c of [0, 1, 2]) applyMove(s, { handIndex: 0, cell: c });
     expect(until()?.count).toBe(2);
+  });
+});
+
+describe('步數上限', () => {
+  it('下到 MAX_TURNS 步時對局結束，戰報寫出原因；棋盤沒滿也照當下盤面計分', () => {
+    const s = createGame(['zhaoyun', ...W], ['zhaoyun', ...W], 0);
+    s.turnNo = MAX_TURNS - 1;
+    const r = applyMove(s, { handIndex: 0, cell: 4 });
+    expect(r.state.finished).toBe(true);
+    expect(r.events).toContainEqual({ type: 'turnLimit', limit: MAX_TURNS });
+  });
+
+  it('還沒到上限時照常進行', () => {
+    const s = createGame(['zhaoyun', ...W], ['zhaoyun', ...W], 0);
+    s.turnNo = MAX_TURNS - 2;
+    const r = applyMove(s, { handIndex: 0, cell: 4 });
+    expect(r.state.finished).toBe(false);
+    expect(r.events.some((e) => e.type === 'turnLimit')).toBe(false);
   });
 });

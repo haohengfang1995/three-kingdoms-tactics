@@ -81,4 +81,9 @@ describe('戰報文字', () => {
     const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
     expect(eventEntry(blocked, s, s, who)).toEqual({ text: '電腦的張飛 受【犬子】保護，沒有被翻面', who: 1, kind: 'blocked' });
   });
+
+  it('步數上限：寫出對局因步數上限結束', () => {
+    const s = createGame(Array(5).fill('zhaoyun'), Array(5).fill('zhaoyun'), 0);
+    expect(eventEntry({ type: 'turnLimit', limit: 30 }, s, s, who)).toEqual({ text: '已經下了 30 手，對局到此結束，依目前盤面計分', kind: 'note' });
+  });
 });

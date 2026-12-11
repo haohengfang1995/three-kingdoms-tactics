@@ -1021,8 +1021,15 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   return { state: s, events };
 }
 
-/** 對局是否結束：棋盤填滿，或雙方都沒有手牌 */
-const isOver = (s: GameState) => s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length);
+/**
+ * 整局步數上限。技能把牌送回手牌（例如護援）可能讓對局永遠打不完，到上限就照當下盤面計分。
+ * 2026-12-11 以隨機牌組、隨機等級、隨機出牌模擬 5000 局，正常對局最長 14 步，上限取兩倍以上。
+ */
+export const MAX_TURNS = 30;
+
+/** 對局是否結束：棋盤填滿、雙方都沒有手牌，或到了步數上限 */
+const isOver = (s: GameState) =>
+  s.board.every((c) => c !== null) || (!s.hands[0].length && !s.hands[1].length) || s.turnNo >= MAX_TURNS;
 
 /**
  * 進入 s.turn 的回合：先檢查是否結束，再處理回合開始的效果。
@@ -1042,6 +1049,9 @@ function nextTurn(r: Resolver) {
   }
   if (!s.finished && !s.hands[s.turn].length) s.turn = other(s.turn);
   if (s.finished) {
+    // 因步數上限結束（棋盤沒滿、還有手牌）時寫進戰報
+    if (s.turnNo >= MAX_TURNS && s.board.some((c) => c === null) && (s.hands[0].length || s.hands[1].length))
+      r.events.push({ type: 'turnLimit', limit: MAX_TURNS });
     for (let cell = 0; cell < 9; cell++) if (s.board[cell]) r.each(cell, (h) => h.onGameEnd?.(r, cell));
   }
 }
