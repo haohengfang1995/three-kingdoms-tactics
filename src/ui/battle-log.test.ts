@@ -32,4 +32,22 @@ describe('戰報文字', () => {
     expect(compareText({ ...base, rule: 'lower', atk: 2 })).toBe('右 2 < 左 4，點數較低者勝');
     expect(compareText({ ...base, rule: 'always', skills: [{ name: '抖M', desc: '被進攻時一定翻面。' }] })).toBe('被進攻就一定會翻面。【抖M】被進攻時一定翻面。');
   });
+
+  it('技能與擋下的持有方用發動當下的值：同一步裡之後被翻走，仍寫原持有方', () => {
+    // 你的夏侯惇（Lv5，左 5）在下方；電腦的周泰登場在左下，先吃【威嚇2】變成 6/6/6/6，再用右 6 翻走夏侯惇
+    const s = createGame(['xiahoudun', ...CARDS.slice(0, 7).map((c) => c.id)], ['zhoutai', ...CARDS.slice(8, 15).map((c) => c.id)], 0, 3);
+    s.hands[0].find((c) => c.defId === 'xiahoudun')!.level = 5;
+    s.hands[1].find((c) => c.defId === 'zhoutai')!.level = 5;
+    const mid = applyMove(s, { handIndex: s.hands[0].findIndex((c) => c.defId === 'xiahoudun'), cell: 7 }).state;
+    const { state, events } = applyMove(mid, { handIndex: mid.hands[1].findIndex((c) => c.defId === 'zhoutai'), cell: 6 });
+    expect(state.board[7]!.owner).toBe(1);
+    const weixia = events.find((e) => e.type === 'skill' && e.text.includes('威嚇2'))!;
+    expect(eventEntry(weixia, mid, state, who)).toMatchObject({ text: expect.stringMatching(/^你的夏侯惇【威嚇2】/), who: 0 });
+  });
+
+  it('擋下翻面時寫出被擋下的那張牌，即使之後換成了別的牌', () => {
+    const blocked = { type: 'blocked' as const, cell: 8, by: 7, reason: '犬子', owner: 1 as const, name: '張飛' };
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    expect(eventEntry(blocked, s, s, who)).toEqual({ text: '電腦的張飛 受【犬子】保護，沒有被翻面', who: 1, kind: 'blocked' });
+  });
 });

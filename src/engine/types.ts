@@ -148,8 +148,18 @@ export type GameEvent =
       /** 比點造成的翻轉：實際比較的邊與點數（經過技能修正後），以及影響這次比點的技能名稱 */
       cmp?: FlipCompare;
     }
-  | { type: 'skill'; uid: number; text: string; /** 陣營加成等玩家層級的效果：發動的玩家 */ player?: Player }
-  | { type: 'blocked'; cell: number; by: number; reason: string }
+  | {
+      type: 'skill'; uid: number; text: string;
+      /** 事件發生當下這張牌屬於哪一方；同一步之後可能又被翻走，戰報要用這個值，不能事後查 */
+      owner: Player;
+      /** 陣營加成等玩家層級的效果：發動的玩家 */
+      player?: Player;
+    }
+  | {
+      type: 'blocked'; cell: number; by: number; reason: string;
+      /** 擋下時這張牌的持有方與牌名（之後可能被翻走，或像犬子那樣換成別的牌） */
+      owner: Player; name: string;
+    }
   | { type: 'leave'; cell: number; uid: number; name: string }
   | { type: 'summon'; cell: number; uid: number; name: string }
   | { type: 'draw'; player: Player; count: number }

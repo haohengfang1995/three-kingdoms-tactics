@@ -22,8 +22,6 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
     const c = cardAt(cell);
     return c ? CARD_MAP[c.defId].name : '？';
   };
-  const findByUid = (uid: number) =>
-    [...after.board, ...before.board, ...after.hands.flat(), ...before.hands.flat()].find((c) => c?.uid === uid) ?? null;
   switch (e.type) {
     case 'place': {
       const c = before.hands[e.player].find((h) => h.uid === e.uid);
@@ -39,15 +37,12 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
       if (e.combo || !e.cmp) return { text: `${attacker} 以技能把 ${victim} 翻面`, who: e.to, kind: 'flip' };
       return { text: `${attacker} 把 ${victim} 翻面（${compareText(e.cmp)}）`, who: e.to, kind: 'flip' };
     }
-    case 'blocked': {
-      const c = cardAt(e.cell);
-      return { text: `${c ? `${whoName(c.owner)}的` : ''}${nameAt(e.cell)} 受【${e.reason}】保護，沒有被翻面`, who: c?.owner, kind: 'blocked' };
-    }
-    case 'skill': {
+    // 持有方與牌名用事件當下記下的值：同一步裡這張牌可能之後又被翻走或換成別的牌
+    case 'blocked':
+      return { text: `${whoName(e.owner)}的${e.name} 受【${e.reason}】保護，沒有被翻面`, who: e.owner, kind: 'blocked' };
+    case 'skill':
       if (e.player !== undefined) return { text: `${whoName(e.player)}${e.text}`, who: e.player, kind: 'skill' };
-      const c = findByUid(e.uid);
-      return { text: c ? `${whoName(c.owner)}的${e.text}` : e.text, who: c?.owner, kind: 'skill' };
-    }
+      return { text: `${whoName(e.owner)}的${e.text}`, who: e.owner, kind: 'skill' };
     case 'leave': return { text: `${e.name} 離場`, kind: 'skill' };
     case 'summon': return { text: `召喚了 ${e.name}`, kind: 'skill' };
     case 'move': return { text: `${nameAt(e.to)} 從${CELL_NAME[e.from]}移到${CELL_NAME[e.to]}`, kind: 'skill' };

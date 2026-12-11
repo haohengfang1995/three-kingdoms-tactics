@@ -327,7 +327,7 @@ class Resolver implements SkillContext {
         name = '護駕';
       }
       if (!name) continue;
-      this.events.push({ type: 'skill', uid: g.uid, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
+      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
       this.attack(n, { only: flippedCell });
     }
   }
@@ -524,7 +524,7 @@ class Resolver implements SkillContext {
   }
 
   say(card: CardInstance, skillId: string, text: string) {
-    this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【${skillName(card, skillId)}】：${text}` });
+    this.events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name}【${skillName(card, skillId)}】：${text}` });
   }
 
   /** 這名玩家還沒用過的陣營加成 */
@@ -537,7 +537,7 @@ class Resolver implements SkillContext {
   /** 記錄陣營加成已發動 */
   useBonus(p: Player, b: FactionBonus, uid: number, text: string) {
     this.s.effects[p].bonusUsed = true;
-    this.events.push({ type: 'skill', uid, text: `【${FACTION_NAME[b.faction]}陣營・${b.tier === 'opening' ? '開局' : '終盤'}】${text}`, player: p });
+    this.events.push({ type: 'skill', uid, owner: p, text: `【${FACTION_NAME[b.faction]}陣營・${b.tier === 'opening' ? '開局' : '終盤'}】${text}`, player: p });
   }
 
   /** 蜀的陣營加成：抽 1 張；抽不到時改為手牌加點，手上也沒牌時改為場上的牌加點 */
@@ -616,7 +616,7 @@ class Resolver implements SkillContext {
       if (this.s.board[cell] !== card) return false;
       reason ??= this.protect(cell);
       if (reason) {
-        this.events.push({ type: 'blocked', cell, by, reason });
+        this.events.push({ type: 'blocked', cell, by, reason, owner: card.owner, name: CARD_MAP[card.defId].name });
         return false;
       }
     }
@@ -641,7 +641,7 @@ class Resolver implements SkillContext {
       this.useBonus(prev, shu, r.uid, `${CARD_MAP[card.defId].name} 被翻面，${r.text}`);
     }
     if (chained && this.s.board[cell]?.owner === to) {
-      this.events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
+      this.events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name}【連鎖】：翻面後進攻` });
       this.attack(cell);
     }
     return true;
@@ -852,21 +852,21 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (s.effects[p].nextCardDefects) {
     s.effects[p].nextCardDefects = false;
     card.owner = other(p);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【結姻】影響，登場即倒戈` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【結姻】影響，登場即倒戈` });
   }
   const fx = s.effects[p];
   if (fx.nextCardBonus) {
     const n = fx.nextCardBonus;
     fx.nextCardBonus = 0;
     r.adjust(card, n);
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【悲憤】影響，四邊各 +${n}` });
   }
   if (fx.silenceNextBy) {
     const forever = fx.silenceNextForever;
     fx.silenceNextBy = 0;
     fx.silenceNextForever = false;
     r.addStatus(card, forever ? { kind: 'silence', n: 1 } : { kind: 'silence', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【${forever ? '禁言' : '禁聲'}】影響，${forever ? '' : '本回合'}技能失效` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【${forever ? '禁言' : '禁聲'}】影響，${forever ? '' : '本回合'}技能失效` });
   }
   // 陣營加成・吳：開局是第一張登場的吳將，終盤是最後一張手牌
   if (card.owner === p) {
@@ -882,14 +882,14 @@ export function applyMove(prev: GameState, move: Move): { state: GameState; even
   if (fx.noAttackNextBy) {
     fx.noAttackNextBy = 0;
     r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-    events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
+    events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【締盟】影響，本回合不能進攻` });
   }
   if (fx.noAttackNearBy) {
     const by = fx.noAttackNearBy;
     fx.noAttackNearBy = 0;
     if (adjacentCells(move.cell).some((n) => s.board[n]?.uid === by)) {
       r.addStatus(card, { kind: 'noattack', n: 1, until: { player: p, phase: 'end' } });
-      events.push({ type: 'skill', uid: card.uid, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
+      events.push({ type: 'skill', uid: card.uid, owner: card.owner, text: `${CARD_MAP[card.defId].name} 受【締約】影響，本回合不能進攻` });
     }
   }
 
