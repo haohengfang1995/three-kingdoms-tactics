@@ -351,8 +351,8 @@ class Resolver implements SkillContext {
         name = '護駕';
       }
       if (!name) continue;
-      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻把友軍翻回` });
-      this.attack(n, { only: flippedCell });
+      this.events.push({ type: 'skill', uid: g.uid, owner: g.owner, text: `${CARD_MAP[g.defId].name}【${name}】：反攻，嘗試把友軍翻回` });
+      this.attack(n, { only: flippedCell, reportMiss: true });
     }
   }
 
@@ -714,7 +714,7 @@ class Resolver implements SkillContext {
    * 讓 cell 上的牌比點。only：只攻擊那一格。forcedTo：被迫攻擊自己的友軍，翻過去的牌歸 forcedTo（離心），
    * 這種攻擊不觸發戰後與協同。
    */
-  attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player; reach?: 'arrow' } = {}): number[] {
+  attack(cell: number, opts: { only?: number; entering?: boolean; forcedTo?: Player; reach?: 'arrow'; reportMiss?: boolean } = {}): number[] {
     const me = this.s.board[cell];
     if (!me || hasStatus(me, 'noattack')) return [];
     const mine = handlersOf(me).map(([, h]) => h);
@@ -781,10 +781,10 @@ class Resolver implements SkillContext {
         if (rule === 'skillless') touched.push({ name: '集智', desc: '己方任何牌進攻沒有技能（或技能失效）的敵軍時，一定能翻面' });
         const skills = touched.filter((k, i) => touched.findIndex((x) => x.name === k.name) === i);
         compares.set(a, { atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, skills, rule });
-      } else if (forced) {
-        // 被迫進攻沒贏：一般進攻失敗不記，被迫的要讓玩家看到「誰打了誰、為什麼沒翻」
+      } else if (forced || opts.reportMiss) {
+        // 一般進攻失敗不記；被迫進攻與護衛、護駕反攻要讓玩家看到「誰打了誰、為什麼沒翻」
         this.events.push({
-          type: 'miss', cell: a.target, by: cell, owner: me.owner,
+          type: 'miss', cell: a.target, by: cell, owner: me.owner, ...(forced ? {} : { targetOwner: targetCard.owner }),
           name: CARD_MAP[targetCard.defId].name, byName: CARD_MAP[me.defId].name,
           atkSide: a.atkSide, defSide: a.defSide, atk: a.atk, def: a.def, lower: lowerWins || undefined,
         });

@@ -40,13 +40,14 @@ export function eventEntry(e: GameEvent, before: GameState, after: GameState, wh
       return { text: `${attacker} 把 ${victim} 翻面（${compareText(e.cmp)}）${gain}`, who: e.to, kind: 'flip' };
     }
     case 'miss': {
-      // 被迫進攻自己的友軍但沒贏：雙方都是同一個持有方
+      // 被迫進攻自己的友軍（雙方同一持有方），或護衛、護駕反攻敵軍，比點沒贏
       const side = `${whoName(e.owner)}的`;
+      const targetSide = `${whoName(e.targetOwner ?? e.owner)}的`;
       const atk = `${SIDE_LABEL[e.atkSide]} ${fmt(e.atk)}`;
       const facing = e.defSide === opposite(e.atkSide);
       const def = `${facing ? '' : '對方'}${SIDE_LABEL[e.defSide]}${facing ? '' : '邊'} ${fmt(e.def)}`;
       const why = e.lower ? `${atk} 不比 ${def} 低，點數較低者勝` : `${atk} 沒有大於 ${def}`;
-      return { text: `${side}${e.byName} 沒能把 ${side}${e.name} 翻面（${why}）`, who: e.owner, kind: 'skill' };
+      return { text: `${side}${e.byName} 沒能把 ${targetSide}${e.name} 翻面（${why}）`, who: e.owner, kind: 'skill' };
     }
     // 持有方與牌名用事件當下記下的值：同一步裡這張牌可能之後又被翻走或換成別的牌
     case 'blocked':

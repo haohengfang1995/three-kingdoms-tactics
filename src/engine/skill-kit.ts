@@ -70,7 +70,8 @@ export interface SkillContext {
    * 讓某格的牌發動攻擊，only 指定時只攻擊那一格；forcedTo 指定時改為攻擊自己的友軍並把它們翻給 forcedTo；
    * reach 指定時改用這個攻擊範圍。回傳被翻轉的格子
    */
-  attack(cell: number, opts?: { only?: number; forcedTo?: Player; reach?: 'arrow' }): number[];
+  /** reportMiss：比點沒贏時也寫進戰報（反攻類技能用，讓玩家看到失敗的原因） */
+  attack(cell: number, opts?: { only?: number; forcedTo?: Player; reach?: 'arrow'; reportMiss?: boolean }): number[];
   /** 記錄技能發動訊息 */
   say(card: CardInstance, skillId: string, text: string): void;
 }

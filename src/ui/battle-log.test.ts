@@ -60,6 +60,12 @@ describe('戰報文字', () => {
     expect(eventEntry(miss, s, s, who)).toEqual({ text: '你的曹仁 沒能把 你的徐晃 翻面（下 7 沒有大於 上 8）', who: 0, kind: 'skill' });
   });
 
+  it('護衛、護駕反攻沒贏：寫出反攻的牌與被攻的敵軍各屬哪一方', () => {
+    const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);
+    const miss = { type: 'miss' as const, cell: 3, by: 4, owner: 0 as const, targetOwner: 1 as const, name: '孫策', byName: '程普', atkSide: 3 as const, defSide: 1 as const, atk: 7, def: 9 };
+    expect(eventEntry(miss, s, s, who)).toEqual({ text: '你的程普 沒能把 電腦的孫策 翻面（左 7 沒有大於 右 9）', who: 0, kind: 'skill' });
+  });
+
   it('擋下翻面時寫出被擋下的那張牌，即使之後換成了別的牌', () => {
     const blocked = { type: 'blocked' as const, cell: 8, by: 7, reason: '犬子', owner: 1 as const, name: '張飛' };
     const s = createGame(CARDS.slice(0, 8).map((c) => c.id), CARDS.slice(8, 16).map((c) => c.id), 0, 3);

@@ -314,6 +314,18 @@ describe('登場', () => {
     expect(hasStatus(s.board[0]!, 'huwei')).toBe(false);
   });
 
+  it('整帆：護衛反攻比點沒贏時，戰報寫出沒能翻回與比點', () => {
+    let s = lv(createGame(['guanyu', 'chengpu', ...W.slice(1)], ['zhaoyun', 'guanyu', ...W.slice(1)], 0), 0, 1, 2);
+    s = play(s, 0, 1);
+    s = play(s, 0, 8);
+    s = play(s, 0, 0); // 程普：自己與 1 號關羽取得護衛
+    const r = applyMove(s, { handIndex: 0, cell: 2 }); // 關羽左 7 > 關羽右 3 → 程普右 7 沒有大於 關羽左 7
+    expect(owner(r.state, 1)).toBe(1);
+    const says = r.events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
+    expect(says).toContain('程普【護衛】：反攻，嘗試把友軍翻回');
+    expect(r.events).toContainEqual({ type: 'miss', cell: 1, by: 0, owner: 0, targetOwner: 1, name: '關羽', byName: '程普', atkSide: 1, defSide: 3, atk: 7, def: 7 });
+  });
+
   it('嘲諷：對方下一張牌必須放在身旁', () => {
     let s = lv(createGame(['zhangfei', ...W], ['zhaoyun', ...W], 0), 0, 0, 3);
     s = play(s, 0, 4);
