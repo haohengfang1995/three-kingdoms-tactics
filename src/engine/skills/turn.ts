@@ -1,5 +1,5 @@
 import { neighbor, other, SIDES, sideToward } from '../board';
-import { cardAt, isQun, king, lowestTotal, ownersAround, signed, weakestSide, type SkillHandler } from '../skill-kit';
+import { cardAt, drawNote, isQun, king, lowestTotal, ownersAround, signed, weakestSide, type SkillHandler } from '../skill-kit';
 import { builder, charm, emptySides, exhaust, factionAt, greet, handWeakest, jiangbiao, onEntryTurnEnd, revenge, unitsOf, xieling } from './factories';
 
 /**
@@ -176,7 +176,7 @@ export const TURN_SKILLS: Record<string, SkillHandler> = {
       const me = cardAt(ctx, cell)!;
       const n = unitsOf(ctx, me.owner).filter((i) => ctx.hasStatus(cardAt(ctx, i)!, 'muliao') || ctx.hasStatus(cardAt(ctx, i)!, 'mulian')).length;
       if (!n) return;
-      ctx.say(me, '1258', `抽 ${ctx.draw(me.owner, n)} 張`);
+      ctx.say(me, '1258', drawNote(ctx, me.owner, n).text);
     },
   },
 
@@ -186,7 +186,7 @@ export const TURN_SKILLS: Record<string, SkillHandler> = {
     onTurnStart(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       const ok = ownersAround(ctx, cell, me.owner).some((n) => ctx.hasStatus(cardAt(ctx, n)!, 'muliao') || ctx.hasStatus(cardAt(ctx, n)!, 'mulian'));
-      if (ok && ctx.draw(me.owner, 1)) ctx.say(me, '1342', '抽一張');
+      if (ok) ctx.say(me, '1342', drawNote(ctx, me.owner, 1).text);
     },
   },
 

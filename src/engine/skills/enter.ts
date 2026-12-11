@@ -1,6 +1,6 @@
 import { CARD_MAP } from '../cards';
 import { adjacentCells, CORNERS, EDGE_MIDS, neighbor, other, SIDES, sideToward } from '../board';
-import { cardAt, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
+import { cardAt, drawNote, lowestTotal, once, ownersAround, selfStatus, statusEach, weakestSide, yeyan, type SkillHandler } from '../skill-kit';
 import type { CardInstance, Player, Side } from '../types';
 import { chainTo, drawOnEnter, emptySides, enterBoost, factionAt, forceAttack, grant, handWeakest, hasAdvisor, highestSide, lose, rally2, removeHongyan, rouse, seize, sow, thisTurnGuard, unitsOf } from './factories';
 
@@ -553,8 +553,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       for (const c of ctx.s.hands[me.owner]) ctx.adjust(c, 1);
-      const got = ctx.draw(me.owner, 1);
-      ctx.say(me, '1014', `己方手牌四邊各 +1${got ? '，抽 1 張' : ''}`);
+      ctx.say(me, '1014', `己方手牌四邊各 +1，${drawNote(ctx, me.owner, 1).text}`);
     },
   },
 
@@ -883,8 +882,7 @@ export const ENTER_SKILLS: Record<string, SkillHandler> = {
     onEnter(ctx, cell) {
       const me = cardAt(ctx, cell)!;
       if (ctx.s.hands[me.owner].length >= ctx.s.hands[other(me.owner)].length) return;
-      const got = ctx.draw(me.owner, 1);
-      ctx.say(me, '1192-liubei', got ? '手牌比對手少，抽 1 張' : `手牌比對手少，但${ctx.noDrawReason(me.owner) ?? '抽不到牌'}`);
+      ctx.say(me, '1192-liubei', `手牌比對手少，${drawNote(ctx, me.owner, 1).text}`);
     },
   },
 

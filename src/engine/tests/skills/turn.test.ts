@@ -52,10 +52,10 @@ describe('回合開始、回合結束', () => {
       return play(s, 0, 6);
     };
     let s = ready([]);
-    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，但牌庫空了');
+    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，沒有抽到牌（牌庫空了）');
     s = ready(['zhaoyun']);
     s.hands[0].push(...['zhaoyun', 'zhaoyun', 'zhaoyun'].map((id) => makeCard(id, 0))); // 出牌後仍有 5 張
-    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，但手牌已滿');
+    expect(says(applyMove(s, { handIndex: 0, cell: 1 }).events)).toContain('曹操【魏王】：相鄰 2 名同陣營友軍，沒有抽到牌（手牌已滿）');
   });
 
   it('持璽：翻轉相鄰友軍，抽同數量的群雄牌', () => {

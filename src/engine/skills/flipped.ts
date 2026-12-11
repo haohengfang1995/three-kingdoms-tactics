@@ -180,7 +180,7 @@ export const FLIPPED_SKILLS: Record<string, SkillHandler> = {
     onFlipped(ctx, cell, prevOwner) {
       const me = cardAt(ctx, cell)!;
       const [drawn] = ctx.drawCards(prevOwner, 1);
-      if (!drawn) return;
+      if (!drawn) return ctx.say(me, '1195-liubei', `原持有方沒有抽到牌（${ctx.noDrawReason(prevOwner) ?? '牌庫空了'}）`);
       // 抽到的牌可能馬上被典論棄掉；還在手上才加點
       if (!ctx.s.hands[prevOwner].includes(drawn)) return ctx.say(me, '1195-liubei', '原持有方抽 1 張，但馬上被棄掉');
       ctx.adjust(drawn, 1);

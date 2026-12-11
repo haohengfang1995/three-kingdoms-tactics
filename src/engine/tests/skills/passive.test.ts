@@ -43,7 +43,7 @@ describe('常駐與工事', () => {
     lv(s, 1, 0, 5); // 荀彧 Lv5：舉薦2
     s = play(s, 0, 8);
     const says = applyMove(s, { handIndex: 0, cell: 0 }).events.flatMap((e) => (e.type === 'skill' ? [e.text] : []));
-    expect(says).toContain('荀彧【舉薦2】：沒有抽到牌：受高順的【禁宵】影響不能抽牌');
+    expect(says).toContain('荀彧【舉薦2】：沒有抽到牌（受高順的【禁宵】影響不能抽牌）');
   });
 
   it('嚴整：棋盤上的單位不能移位', () => {
